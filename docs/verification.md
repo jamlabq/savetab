@@ -1,5 +1,22 @@
 # 验证记录
 
+## v0.1.4
+
+验证日期：2026-12-17。
+
+- 修复坚果云首次同步的 `GET 409`：自动创建缺失目录后重新读取并条件上传；坚果云未加引号的 ETag 只在坚果云域名启用兼容，其他 WebDAV 服务保持严格校验。
+- `npm test`：98 个测试全部通过。
+- `npm run check`：Manifest、资源路径、JavaScript 语法及 CSP 检查通过。
+- `npm run build`：生成包含 20 个运行文件的 `savetab-chrome-v0.1.4.zip`（48,597 字节），根目录为 `manifest.json`，没有测试用的 localhost 预授权。
+- `npm run test:e2e`：12 个真实 Chromium 流程通过，覆盖保存、收起、去重、搜索、重命名、恢复、导入导出、双设备合并、删除传播、错误保护和窄窗口布局。
+- 使用真实坚果云 WebDAV 完成首次建目录、连续条件更新、跨设备去重合并和默认 `/dav/SaveTab/savetab.json` 路径验证；测试文件已删除。
+
+本地安装包 SHA-256：
+
+```text
+e024906584abf600ea4869e87f793d6cae1cd44821c2712466acfcce707b0cc5  savetab-chrome-v0.1.4.zip
+```
+
 ## v0.1.3
 
 验证日期：2026-12-17。
