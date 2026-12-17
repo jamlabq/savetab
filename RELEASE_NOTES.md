@@ -9,7 +9,7 @@
 
 ### 安装
 
-1. 下载 **savetab-chrome-v0.1.0.zip**，解压到准备长期保留的文件夹。
+1. 下载 **savetab-chrome-v0.1.1.zip**，解压到准备长期保留的文件夹。
 2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 3. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹。
 
