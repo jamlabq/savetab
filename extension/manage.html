@@ -197,16 +197,16 @@
           <fieldset class="form-section">
             <legend>跨设备同步 <span class="field-optional">选填</span></legend>
             <div class="form-field">
-              <label for="dav-url">WebDAV 目录地址</label>
-              <input id="dav-url" name="dav-url" type="url" placeholder="https://dav.example.com/dav/SaveTab/" autocomplete="off" spellcheck="false" aria-describedby="dav-url-help dav-http-help">
-              <p id="dav-url-help" class="field-help">请先在服务器上创建此目录，SaveTab 会在其中读写同步文件。</p>
+              <label for="dav-url">WebDAV 服务器地址</label>
+              <input id="dav-url" name="dav-url" type="url" placeholder="https://dav.jianguoyun.com/dav/" autocomplete="off" spellcheck="false" aria-describedby="dav-url-help dav-http-help">
+              <p id="dav-url-help" class="field-help">填写服务商提供的完整 WebDAV 地址，首次同步会自动准备目录，无需手动建文件夹。</p>
               <p id="dav-http-help" class="field-help">建议使用 HTTPS；使用 HTTP 时，传输的数据不加密。</p>
             </div>
             <div class="form-grid">
               <div class="form-field"><label for="dav-user">用户名</label><input id="dav-user" name="dav-user" type="text" autocomplete="off" spellcheck="false" aria-describedby="credentials-help"></div>
               <div class="form-field"><label for="dav-password">密码</label><input id="dav-password" name="dav-password" type="password" autocomplete="off" aria-describedby="credentials-help"></div>
             </div>
-            <p id="credentials-help" class="field-help credentials-help"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#lock"></use></svg>凭据仅保存在当前浏览器本地，不写入同步文件。</p>
+            <p id="credentials-help" class="field-help credentials-help"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#lock"></use></svg>坚果云请填写邮箱和应用密码，不是账号登录密码。凭据仅保存在当前浏览器本地，不写入同步文件。</p>
             <label class="setting-toggle" for="auto-sync"><input id="auto-sync" name="auto-sync" type="checkbox" aria-describedby="auto-sync-help"><span><strong>自动同步</strong><small id="auto-sync-help">每 5 分钟同步一次，需要浏览器保持运行。</small></span></label>
           </fieldset>
           <fieldset class="form-section">

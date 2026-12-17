@@ -87,6 +87,12 @@ test('resolveWebDavUrl appends the filename to directories and preserves explici
     ['https://example.com/folder.json/', 'https://example.com/folder.json/savetab.json'],
     ['http://localhost:8080/a%20b/', 'http://localhost:8080/a%20b/savetab.json'],
     ['  https://EXAMPLE.com/dav/  ', 'https://example.com/dav/savetab.json'],
+    ['https://dav.jianguoyun.com/dav/', 'https://dav.jianguoyun.com/dav/SaveTab/savetab.json'],
+    ['https://dav.jianguoyun.com/dav', 'https://dav.jianguoyun.com/dav/SaveTab/savetab.json'],
+    ['https://dav.jianguoyun.com/dav/Custom/', 'https://dav.jianguoyun.com/dav/Custom/savetab.json'],
+    ['https://dav.jianguoyun.com/dav/savetab.json', 'https://dav.jianguoyun.com/dav/savetab.json'],
+    ['https://dav.jianguoyun.com/dav/custom.JSON', 'https://dav.jianguoyun.com/dav/custom.JSON'],
+    ['https://dav.jianguoyun.com.example.com/dav/', 'https://dav.jianguoyun.com.example.com/dav/savetab.json'],
   ];
   for (const [input, expected] of cases) {
     assert.equal(resolveWebDavUrl(input), expected, input);
@@ -321,16 +327,203 @@ for (const status of [401, 403]) {
   }
 }
 
-test('PUT 409 asks the user to precreate the remote directory without retrying', async (t) => {
+for (const missingStatus of [404, 409]) {
+  test(`a missing directory (PUT ${missingStatus}) is created automatically even with no conflict retries`, async (t) => {
+    let created = false;
+    const { url, requests } = await serve(t, (request, response) => {
+      assert.equal(request.headers.authorization, `Basic ${Buffer.from('user:private-password').toString('base64')}`);
+      if (request.method === 'MKCOL') {
+        assert.equal(request.url, '/dav/SaveTab/');
+        assert.equal(request.body, '');
+        assert.equal(request.headers['if-match'], undefined);
+        assert.equal(request.headers['if-none-match'], undefined);
+        created = true;
+        response.writeHead(201).end();
+        return;
+      }
+      assert.equal(request.url, '/dav/SaveTab/savetab.json');
+      if (request.method === 'GET') response.writeHead(404).end();
+      else {
+        assert.equal(request.method, 'PUT');
+        assert.equal(request.headers['if-none-match'], '*');
+        assert.deepEqual(JSON.parse(request.body), localState);
+        response.writeHead(created ? 201 : missingStatus).end();
+      }
+    });
+    const result = await syncWebDav(config(`${url}/dav/SaveTab/`), localState, options({ maxRetries: 0 }));
+    assert.deepEqual(result.state, localState);
+    assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL', 'GET', 'PUT']);
+  });
+}
+
+test('missing ancestors are prepared before retrying a nested custom directory', async (t) => {
+  const directories = new Set(['/dav/']);
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method === 'GET') response.writeHead(404).end();
+    else if (request.method === 'PUT') {
+      assert.equal(request.url, '/dav/my%20tabs/SaveTab/custom.json');
+      response.writeHead(directories.has('/dav/my%20tabs/SaveTab/') ? 201 : 409).end();
+    } else {
+      assert.equal(request.method, 'MKCOL');
+      const parent = request.url.replace(/[^/]+\/$/, '');
+      if (!directories.has(parent)) response.writeHead(409).end();
+      else { directories.add(request.url); response.writeHead(201).end(); }
+    }
+  });
+  await syncWebDav(config(`${url}/dav/my%20tabs/SaveTab/custom.json`), localState, options());
+  assert.deepEqual(requests.filter(request => request.method === 'MKCOL').map(request => request.url), [
+    '/dav/my%20tabs/SaveTab/', '/dav/my%20tabs/', '/dav/my%20tabs/SaveTab/',
+  ]);
+});
+
+for (const collectionStatus of [201, 405]) {
+  test(`a directory creation race (MKCOL ${collectionStatus}) rereads and merges another device's data`, async (t) => {
+    let prepared = false;
+    const remote = { schemaVersion: 1, records: ['another-device'] };
+    const { url, requests } = await serve(t, (request, response) => {
+      if (request.method === 'MKCOL') {
+        prepared = true;
+        response.writeHead(collectionStatus).end();
+      } else if (request.method === 'GET') {
+        if (prepared) sendState(response, remote, '"another-device"');
+        else response.writeHead(404).end();
+      } else if (!prepared) response.writeHead(409).end();
+      else {
+        assert.equal(request.headers['if-match'], '"another-device"');
+        assert.equal(request.headers['if-none-match'], undefined);
+        assert.deepEqual(JSON.parse(request.body), merge(localState, remote));
+        response.writeHead(204).end();
+      }
+    });
+    const result = await syncWebDav(config(`${url}/dav/SaveTab/`), localState, options());
+    assert.deepEqual(result.state, merge(localState, remote));
+    assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL', 'GET', 'PUT']);
+  });
+}
+
+for (const [description, body, etag] of [
+  ['invalid JSON', 'not json', '"new"'],
+  ['unsupported data', JSON.stringify({ schemaVersion: 2, records: [] }), '"new"'],
+  ['a weak ETag', JSON.stringify(localState), 'W/"new"'],
+]) {
+  test(`directory preparation never overwrites ${description} discovered on reread`, async (t) => {
+    let prepared = false;
+    const { url, requests } = await serve(t, (request, response) => {
+      if (request.method === 'MKCOL') { prepared = true; response.writeHead(201).end(); }
+      else if (request.method === 'PUT') response.writeHead(409).end();
+      else if (!prepared) response.writeHead(404).end();
+      else response.writeHead(200, { ETag: etag }).end(body);
+    });
+    await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options()), /JSON|格式|版本|ETag/);
+    assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL', 'GET']);
+    assert.deepEqual(localState.records, ['local']);
+  });
+}
+
+for (const status of [401, 403, 500, 507]) {
+  test(`MKCOL ${status} stops with a sanitized error and preserves local data`, async (t) => {
+    const { url, requests } = await serve(t, (request, response) => {
+      const code = request.method === 'MKCOL' ? status : request.method === 'GET' ? 404 : 409;
+      response.writeHead(code).end('private-password');
+    });
+    await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options()), error => {
+      assert.ok(error.message.includes(String(status)));
+      assert.ok(!error.message.includes('private-password'));
+      assert.doesNotMatch(error.message, /请先.*创建/);
+      return true;
+    });
+    assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL']);
+    assert.deepEqual(localState.records, ['local']);
+  });
+}
+
+test('directory redirects never forward credentials or writes to a different destination', async (t) => {
+  const destination = await serve(t, (_request, response) => response.writeHead(201).end());
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method === 'MKCOL') response.writeHead(302, { Location: `${destination.url}/other/` }).end();
+    else response.writeHead(request.method === 'GET' ? 404 : 409).end();
+  });
+  await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options()), /网络|连接|权限|地址/);
+  assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL']);
+  assert.equal(destination.requests.length, 0);
+});
+
+test('a directory timeout is bounded and aborts its request', async (t) => {
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method !== 'MKCOL') response.writeHead(request.method === 'GET' ? 404 : 409).end();
+  });
+  await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options({ timeoutMs: 150 })), /超时/);
+  assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL']);
+});
+
+for (const collectionStatus of [201, 405]) {
+  test(`unwritable storage after MKCOL ${collectionStatus} stops without an initialization loop`, async (t) => {
+    const { url, requests } = await serve(t, (request, response) => {
+      response.writeHead(request.method === 'MKCOL' ? collectionStatus : request.method === 'GET' ? 404 : 409).end();
+    });
+    await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options()), error => {
+      assert.match(error.message, /409/);
+      assert.doesNotMatch(error.message, /请先.*创建/);
+      return true;
+    });
+    assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL', 'GET', 'PUT']);
+  });
+}
+
+test('directory preparation and precondition conflict retries have independent budgets', async (t) => {
+  let prepared = false;
+  let conflicts = 0;
+  const remote = { schemaVersion: 1, records: ['racing-device'] };
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method === 'MKCOL') { prepared = true; response.writeHead(201).end(); }
+    else if (request.method === 'GET') {
+      if (conflicts) sendState(response, remote);
+      else response.writeHead(404).end();
+    } else if (!prepared) response.writeHead(409).end();
+    else if (!conflicts++) response.writeHead(412).end();
+    else {
+      assert.equal(request.headers['if-match'], '"version-1"');
+      assert.deepEqual(JSON.parse(request.body), merge(localState, remote));
+      response.writeHead(204).end();
+    }
+  });
+  const result = await syncWebDav(config(`${url}/dav/SaveTab/`), localState, options({ maxRetries: 1 }));
+  assert.deepEqual(result.state, merge(localState, remote));
+  assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT', 'MKCOL', 'GET', 'PUT', 'GET', 'PUT']);
+});
+
+test('ancestor creation stops at the origin root without issuing MKCOL /', async (t) => {
   const { url, requests } = await serve(t, (request, response) => {
     response.writeHead(request.method === 'GET' ? 404 : 409).end();
   });
-  await assert.rejects(syncWebDav(config(`${url}/missing/`), localState, options()), (error) => {
-    assert.match(error.message, /409/);
-    assert.match(error.message, /创建.*目录|目录.*创建/);
-    return true;
+  await assert.rejects(syncWebDav(config(`${url}/dav/SaveTab/`), localState, options()), /地址|目录|409/);
+  assert.deepEqual(requests.filter(request => request.method === 'MKCOL').map(request => request.url), ['/dav/SaveTab/', '/dav/']);
+});
+
+test('a root file does not attempt to create the server root', async (t) => {
+  const { url, requests } = await serve(t, (request, response) => {
+    response.writeHead(request.method === 'GET' ? 404 : 409).end();
   });
-  assert.deepEqual(requests.map((request) => request.method), ['GET', 'PUT']);
+  await assert.rejects(syncWebDav(config(url), localState, options()), /409|目录|地址/);
+  assert.deepEqual(requests.map(request => request.method), ['GET', 'PUT']);
+});
+
+test('extremely deep missing paths fail within a bounded number of directory requests', async (t) => {
+  const { url, requests } = await serve(t, (request, response) => {
+    response.writeHead(request.method === 'GET' ? 404 : 409).end();
+  });
+  await assert.rejects(syncWebDav(config(`${url}/${'nested/'.repeat(100)}`), localState, options()), /层级|目录|地址/);
+  assert.ok(requests.length <= 34, 'A long URL must not cause unbounded ancestor creation');
+  assert.ok(requests.every(request => request.method !== 'MKCOL' || request.url !== '/'));
+});
+
+test('a failed update of an existing file does not create another storage directory', async (t) => {
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method === 'GET') sendState(response, localState);
+    else response.writeHead(404).end();
+  });
+  await assert.rejects(syncWebDav(config(`${url}/custom/saved.json`), localState, options()), /404/);
+  assert.deepEqual(requests.map(request => [request.method, request.url]), [['GET', '/custom/saved.json'], ['PUT', '/custom/saved.json']]);
 });
 
 for (const phase of ['GET headers', 'GET body', 'PUT headers']) {

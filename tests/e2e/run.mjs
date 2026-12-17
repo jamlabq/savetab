@@ -12,6 +12,9 @@ const contexts = [];
 let remote = null;
 let version = 0;
 let putCount = 0;
+let directoryExists = false;
+let mkcolCount = 0;
+const davRequests = [];
 const errors = [];
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
@@ -21,8 +24,16 @@ const server = createServer(async (request, response) => {
     response.end(`<!doctype html><title>阅读资料 ${name}</title><h1>Local fixture ${name}</h1>`);
     return;
   }
-  if (url.pathname !== '/dav/savetab.json') { response.writeHead(404); response.end(); return; }
+  if (!['/dav/', '/dav/savetab.json'].includes(url.pathname)) { response.writeHead(404); response.end(); return; }
   if (request.headers.authorization !== `Basic ${Buffer.from('tester:secret-for-test').toString('base64')}`) { response.writeHead(401); response.end(); return; }
+  davRequests.push({ method: request.method, path: url.pathname });
+  if (url.pathname === '/dav/') {
+    if (request.method !== 'MKCOL') { response.writeHead(405); response.end(); return; }
+    mkcolCount++;
+    const status = directoryExists ? 405 : 201;
+    directoryExists = true;
+    response.writeHead(status); response.end(); return;
+  }
   const etag = `"${version}"`;
   if (request.method === 'GET') {
     response.writeHead(remote === null ? 404 : 200, { 'Content-Type': 'application/json', ETag: etag });
@@ -31,6 +42,7 @@ const server = createServer(async (request, response) => {
   if (request.method === 'PUT') {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (!directoryExists) { response.writeHead(409); response.end(); return; }
     if ((remote === null && request.headers['if-none-match'] !== '*') || (remote !== null && request.headers['if-match'] !== etag)) {
       response.writeHead(412); response.end(); return;
     }
@@ -92,10 +104,10 @@ async function importText(page, text) {
   await page.locator('#import-dialog').waitFor({ state: 'hidden' });
 }
 
-async function configure(page, deviceName, password = 'secret-for-test') {
+async function configure(page, deviceName, password = 'secret-for-test', address = `${origin}/dav/`) {
   await page.locator('#settings-open').click();
   await page.locator('#device-name').fill(deviceName);
-  await page.locator('#dav-url').fill(`${origin}/dav/`);
+  await page.locator('#dav-url').fill(address);
   await page.locator('#dav-user').fill('tester');
   await page.locator('#dav-password').fill(password);
   await page.locator('#settings-save').click();
@@ -173,10 +185,17 @@ try {
     await a.page.locator('#import-cancel').click();
   });
   const b=await launch('B');
-  await step('two independent browser profiles upload and download the same WebDAV library',async()=>{
+  await step('first sync creates missing storage, then a second profile reuses the library via an explicit file address',async()=>{
+    assert.equal(directoryExists,false);
     await configure(a.page,'工作电脑'); await sync(a.page);
+    assert.equal(directoryExists,true); assert.equal(mkcolCount,1);
+    assert.deepEqual(davRequests.slice(0,5),[
+      {method:'GET',path:'/dav/savetab.json'}, {method:'PUT',path:'/dav/savetab.json'},
+      {method:'MKCOL',path:'/dav/'}, {method:'GET',path:'/dav/savetab.json'}, {method:'PUT',path:'/dav/savetab.json'},
+    ]);
     assert.equal(JSON.parse(remote).tabs.length,4); assert.ok(!remote.includes('secret-for-test'));
-    await configure(b.page,'家用电脑'); await sync(b.page); await expectCount(b.page,4);
+    await configure(b.page,'家用电脑','secret-for-test',`${origin}/dav/savetab.json`); await sync(b.page); await expectCount(b.page,4);
+    assert.equal(mkcolCount,1,'Reusing existing storage must not recreate the directory');
   });
   await step('concurrent offline additions are unioned across profiles without losing either change',async()=>{
     await importText(a.page,`${origin}/page/from-a | A 的离线收藏`);

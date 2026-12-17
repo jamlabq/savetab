@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SaveTab · 标签收藏与同步",
   "short_name": "SaveTab",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "一键收起浏览器标签，跨设备 WebDAV 同步、自动去重，导出带保存日期和标题的 Markdown。",
   "minimum_chrome_version": "120",
   "permissions": ["tabs", "storage", "contextMenus", "alarms", "unlimitedStorage"],

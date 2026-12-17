@@ -8,7 +8,7 @@ SaveTab 是一个类似 OneTab 的 **Chrome / Edge 桌面扩展**：本地保存
 
 ## 安装
 
-1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.1.zip`，解压到一个长期保留的文件夹。
+1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.2.zip`，解压到一个长期保留的文件夹。
 2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 3. 开启右上角「开发者模式」，点击「加载已解压的扩展程序」，选择**直接包含 `manifest.json` 的文件夹**。
 4. 将 SaveTab 固定到工具栏。
@@ -28,12 +28,16 @@ SaveTab 是一个类似 OneTab 的 **Chrome / Edge 桌面扩展**：本地保存
 
 ## WebDAV 跨设备同步
 
-1. 在自己的 WebDAV 服务器上创建一个目录，例如 `SaveTab`。
-2. 各设备打开 SaveTab「设置」，填入**同一目录或 JSON 文件地址**、用户名和密码。示例：`https://dav.example.com/dav/SaveTab/`。
-3. 保存设置时授权该 WebDAV 站点，点击「立即同步」。目录地址会自动使用其中的 `savetab.json`；以 `.json` 结尾的地址直接使用该文件。
-4. 建议给设备取不同名称，便于筛选和追溯保存来源。可启用自动同步：修改后约 30 秒同步一次，同时每 5 分钟同步。
+1. 以坚果云为例，先在坚果云中生成一个**应用密码**，不要使用账号登录密码。
+2. 打开 SaveTab「设置」，WebDAV 服务器地址填 `https://dav.jianguoyun.com/dav/`，用户名填**坚果云邮箱**，密码填**应用密码**。
+3. 保存设置时授权该 WebDAV 站点，再点击「立即同步」。首次同步会自动准备目录和同步文件，**无需手动建文件夹**。
+4. 在其他设备安装 SaveTab，填写**相同的服务器地址、邮箱和应用密码**，即可同步收藏。
 
-插件只使用 `GET` / `PUT`，**目录需事先存在**。服务器需支持强 ETag、`If-Match`、`If-None-Match` 和冲突时的 `412` 响应；反向代理需保留这些头。地址须为实际文件接口，不是登录页或重定向链接。用户名 / 应用专用密码在独立字段填写，不要嵌入 URL。HTTPS 为推荐方式；HTTP 会明文传输凭据和数据。
+填写上述坚果云官方根地址（末尾 `/` 可省略）时，默认在 `SaveTab` 目录保存数据，完整路径为 `/dav/SaveTab/savetab.json`。已有的自定义目录或 `.json` 文件地址仍可继续使用，原有同步位置保持不变：目录地址使用其中的 `savetab.json`，`.json` 地址直接使用该文件。其他服务商请填写其提供的完整 WebDAV 地址。
+
+建议给设备取不同名称，便于筛选和追溯保存来源。可启用自动同步：修改后约 30 秒同步一次，同时每 5 分钟同步。
+
+自动创建缺少的目录使用 `MKCOL`，同步读写使用 `GET` / `PUT`。服务器需支持强 ETag、`If-Match`、`If-None-Match` 和冲突时的 `412` 响应；反向代理需保留这些头。地址须为实际 WebDAV 接口，不是登录页或重定向链接。用户名 / 应用密码在独立字段填写，不要嵌入 URL。HTTPS 为推荐方式；HTTP 会明文传输凭据和数据。
 
 同步先下载并校验远端数据，合并收藏、保存记录和删除标记，再条件上传；并发修改会重新读取后重试。离线时可继续保存，恢复连接后再次同步。认证失败、格式损坏或版本不兼容时会保留本地数据、停止覆盖并显示原因。
 
@@ -87,7 +91,7 @@ npm run test:e2e
 npm run build
 ```
 
-生成 `dist/savetab-chrome-v0.1.1.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
+生成 `dist/savetab-chrome-v0.1.2.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
 
 测试覆盖 URL 去重、跨设备合并、删除传播、保存后关闭、Markdown 转义、JSON / OneTab 导入和真实 HTTP WebDAV 请求。浏览器集成测试使用两个独立 Chromium 配置和本地 WebDAV 服务；测试副本预授权 localhost，避免依赖无头浏览器的原生权限对话框，正式包仍为可选权限。截图、导出文件和 Playwright trace 位于 `test-results/`。
 

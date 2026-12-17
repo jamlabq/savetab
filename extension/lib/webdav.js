@@ -1,5 +1,6 @@
 const URL_ERROR = 'WebDAV 地址必须是完整的 HTTP(S) 目录或 JSON 文件地址，且不能包含用户名、密码、查询参数或片段。';
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+const MAX_COLLECTION_DEPTH = 32;
 
 /** Resolve the file URL used both for sync and for requesting host permissions. */
 export function resolveWebDavUrl(rawUrl) {
@@ -19,6 +20,11 @@ export function resolveWebDavUrl(rawUrl) {
     input.includes('?') || input.includes('#')
   ) {
     throw new Error(URL_ERROR);
+  }
+  // Nutstore's service root is a mount point, not an application directory.
+  // Keep explicit file URLs and existing custom directories at their old paths.
+  if (url.hostname === 'dav.jianguoyun.com' && /^\/dav\/?$/.test(url.pathname)) {
+    url.pathname = '/dav/SaveTab/';
   }
   if (!/\.json$/i.test(url.pathname)) {
     url.pathname += `${url.pathname.endsWith('/') ? '' : '/'}savetab.json`;
@@ -52,11 +58,11 @@ function httpError(status, method) {
     case 403:
       return new Error('WebDAV 权限不足（HTTP 403），请检查文件和目录的读写权限。');
     case 409:
-      return new Error('WebDAV 目录不存在或无法写入（HTTP 409），请先在服务器创建目标目录。');
+      return new Error('WebDAV 同步空间无法写入（HTTP 409），请检查服务器地址和读写权限后重试。');
     case 404:
-      return new Error('WebDAV 目标不存在（HTTP 404），请先在服务器创建目标目录。');
+      return new Error('WebDAV 同步空间不可用（HTTP 404），请检查服务器地址和读写权限后重试。');
     default:
-      return new Error(`WebDAV ${method === 'GET' ? '下载' : '上传'}失败（HTTP ${status}），请检查服务器配置后重试。`);
+      return new Error(`WebDAV ${{ GET: '下载', PUT: '上传', MKCOL: '准备同步目录' }[method]}失败（HTTP ${status}），请检查服务器配置后重试。`);
   }
 }
 
@@ -90,7 +96,7 @@ async function request(url, init, fetchImpl, timeoutMs) {
           // Keep body consumption inside the deadline, not just fetch().
           result.text = await response.text();
         } else {
-          // PUT and error bodies are not needed and can be arbitrarily large.
+          // Write and error bodies are not needed and can be arbitrarily large.
           await response.body?.cancel();
         }
         return result;
@@ -107,9 +113,32 @@ async function request(url, init, fetchImpl, timeoutMs) {
   }
 }
 
+async function prepareDirectory(fileUrl, headers, fetchImpl, timeoutMs) {
+  async function create(directory, depth) {
+    if (directory.pathname === '/' || depth >= MAX_COLLECTION_DEPTH) {
+      throw new Error('WebDAV 无法自动准备同步目录，请检查服务器地址、目录层级和读写权限。');
+    }
+    const init = { method: 'MKCOL', headers };
+    let result = await request(directory.href, init, fetchImpl, timeoutMs);
+    if (result.status === 404 || result.status === 409) {
+      // MKCOL does not create missing ancestors. Only walk upward when needed,
+      // and never attempt to create the origin root or follow a redirect.
+      await create(new URL('../', directory), depth + 1);
+      result = await request(directory.href, init, fetchImpl, timeoutMs);
+    }
+    // 405 may mean another device created this collection. The caller must
+    // reread the file and use a conditional write to determine if it is usable.
+    if ((result.status < 200 || result.status >= 300) && result.status !== 405) {
+      throw httpError(result.status, 'MKCOL');
+    }
+  }
+  await create(new URL('.', fileUrl), 0);
+}
+
 /**
  * Synchronize using conditional writes only. A missing file uploads local state
- * directly. validate returns normalized state or throws; merge must be pure.
+ * directly, preparing missing parent directories on demand. validate returns
+ * normalized state or throws; merge must be pure.
  * maxRetries counts additional GET/PUT attempts after a PUT precondition fails.
  * The returned ETag belongs to the PUT response and is null if it was omitted.
  */
@@ -134,8 +163,10 @@ export async function syncWebDav(config, localState, {
   }
   const local = validatedState(localState, validate, '本地');
   const headers = { Authorization: basicAuthorization(username, password), Accept: 'application/json' };
+  let preparedDirectory = false;
+  let conflicts = 0;
 
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+  for (;;) {
     const downloaded = await request(url, { method: 'GET', headers }, fetchImpl, timeoutMs);
     let remote = null;
     let condition;
@@ -177,10 +208,18 @@ export async function syncWebDav(config, localState, {
       headers: { ...headers, ...condition, 'Content-Type': 'application/json; charset=utf-8' },
       body,
     }, fetchImpl, timeoutMs);
+    if (downloaded.status === 404 && [404, 409].includes(uploaded.status) && !preparedDirectory) {
+      preparedDirectory = true;
+      await prepareDirectory(url, headers, fetchImpl, timeoutMs);
+      // Another device may have initialized the file during directory setup.
+      // Restart from GET/validate/merge instead of retrying the previous body.
+      continue;
+    }
     if (uploaded.status === 412) {
-      if (attempt === maxRetries) {
+      if (conflicts === maxRetries) {
         throw new Error('WebDAV 同步冲突，已达到重试次数，请稍后重试。');
       }
+      conflicts += 1;
       continue;
     }
     if (uploaded.status < 200 || uploaded.status >= 300) throw httpError(uploaded.status, 'PUT');

@@ -28,7 +28,7 @@
 
 `syncWebDav(config, localState, { merge, validate, fetchImpl, maxRetries, timeoutMs }) -> { state, etag }`。
 
-config 包含 url（已存在的目录或 .json 文件）、username、password。目录自动追加 savetab.json。使用 GET 下载、合并后条件 PUT。首次创建使用 If-None-Match: *，已有文件使用强 ETag 的 If-Match，412 时重新读取并重试最多三次。缺少强 ETag、无效数据、未知 schemaVersion、认证失败、网络错误及权限失败均保留本地数据并显示错误，不能静默覆盖。远端目录由用户事先创建。
+config 包含 url（服务商提供的完整 WebDAV 地址、自定义目录或 .json 文件）、username、password。目录自动追加 savetab.json。自 v0.1.2 起，坚果云官方根地址 /dav/ 默认使用 /dav/SaveTab/savetab.json；已有自定义目录和显式文件地址保持原同步位置。使用 GET 下载、合并后条件 PUT。首次创建使用 If-None-Match: *，已有文件使用强 ETag 的 If-Match，412 时重新读取并重试最多三次。首次 GET 404 后 PUT 404/409 时，使用 MKCOL 自动准备目录及缺失父目录，再从 GET 重新读取、校验并合并；不要求用户手动建文件夹。目录创建只尝试一次，父目录遍历有限且不创建服务器根目录，不占用并发冲突重试次数。缺少强 ETag、无效数据、未知 schemaVersion、认证失败、网络错误及权限失败均保留本地数据并显示错误，不能静默覆盖。
 
 凭据只保存在本设备 chrome.storage.local，不参与同步或导出。可选站点权限只向配置站点申请。默认不发送任何数据，不分析网页正文，不使用第三方图标服务。
 
