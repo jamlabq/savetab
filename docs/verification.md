@@ -9,6 +9,14 @@
 - `SAVETAB_EXTENSION_DIR=dist/savetab npm run test:e2e`：使用 Playwright 配套 Chromium 145，两个独立浏览器配置，12 个端到端流程全部通过。
 - ZIP 在不同源文件权限下重复构建字节一致，已检查文件列表与路径。
 - 独立功能审查提出的跳转中标签关闭、时钟偏差重存、Markdown URL 保真、跨语言排序、撤销权限后状态等问题，均先写失败回归测试，再修复并复审。
+- 最终独立质量审查通过；未发现未解决的发布阻碍。
+- GitHub Actions Test `49998255412` 与 Release `49998642735` 全部成功（Ubuntu 24.04）。初次使用 `ubuntu-latest` 时，运行环境为 Playwright 不支持的 Ubuntu 26.04；已固定受支持环境并发布 v0.1.1。
+- 公开 Release：<https://github.com/jamlabq/savetab/releases/tag/v0.1.1>，包含 `savetab-chrome-v0.1.1.zip`（44,203 字节）和 `SHA256SUMS.txt`。
+- 已实际下载上述两个附件，校验清单、GitHub 资产摘要与本地构建的 SHA-256 一致；逐一比较了 ZIP 中所有文件与源码，正式包没有测试用的 localhost 预授权。
+
+```text
+b4ae1572211c4c28c5bbfd38792eb2b5d943dcc0f20b92e51885b9348d46aa85  savetab-chrome-v0.1.1.zip
+```
 
 ## 浏览器流程
 
