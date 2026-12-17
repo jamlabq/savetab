@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <title>收纳标签 · SaveTab</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon32.png">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body class="popup-body">
+    <main class="popup-shell" aria-label="SaveTab 快捷收纳">
+      <header class="popup-header">
+        <div class="brand"><img class="brand-mark" src="icons/logo.svg" width="36" height="36" alt=""><span class="brand-copy"><span class="brand-name">SaveTab</span><span class="brand-tagline">把好网页，留在手边</span></span></div>
+        <button id="popup-settings" class="icon-button" type="button" aria-label="打开设置与同步" title="设置与同步"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#settings"></use></svg></button>
+      </header>
+
+      <section class="popup-overview" aria-label="收藏概览">
+        <div class="popup-total-line"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#collection"></use></svg><p><strong id="popup-total">0</strong><span>个标签，已妥善保存</span></p></div>
+        <div class="popup-sync-line"><span class="status-dot" aria-hidden="true"></span><span id="popup-sync">仅保存在本地</span></div>
+      </section>
+
+      <section class="popup-actions" aria-label="保存标签页">
+        <button id="popup-capture-window" class="button button-primary popup-primary" type="button"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#save"></use></svg><span>保存当前窗口</span><svg class="icon action-arrow" aria-hidden="true"><use href="icons/ui.svg#arrow-right"></use></svg></button>
+        <button id="popup-capture-current" class="button popup-action" type="button"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#tab"></use></svg><span>只保存当前标签页</span></button>
+        <button id="popup-capture-all" class="button popup-action" type="button"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#windows"></use></svg><span>保存全部窗口</span></button>
+        <label class="checkbox-label popup-close-label" for="popup-close"><input id="popup-close" name="popup-close" type="checkbox" checked>保存后关闭标签页</label>
+      </section>
+
+      <p id="popup-message" class="popup-message" role="status" aria-live="polite" aria-atomic="true"></p>
+
+      <footer class="popup-footer">
+        <button id="popup-manage" class="button popup-manage" type="button"><span>打开收藏管理</span><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#arrow-up-right"></use></svg></button>
+        <p class="popup-shortcut"><span>快捷收纳</span><kbd>Alt</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>S</kbd></p>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8f5">
+    <title>我的收藏 · SaveTab</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon32.png">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="manage.js"></script>
+  </head>
+  <body class="manage-body">
+    <a class="skip-link" href="#main-content">跳到收藏内容</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="工作空间导航">
+        <a class="brand" href="manage.html" aria-label="SaveTab 收藏首页">
+          <img class="brand-mark" src="icons/logo.svg" width="38" height="38" alt="">
+          <span class="brand-copy">
+            <span class="brand-name">SaveTab</span>
+            <span class="brand-tagline">把好网页，留在手边</span>
+          </span>
+        </a>
+
+        <div class="sidebar-section">
+          <p class="section-label">我的空间</p>
+          <nav aria-label="收藏导航">
+            <a class="sidebar-link is-active" href="#main-content" aria-current="page">
+              <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#collection"></use></svg>
+              <span>全部收藏</span>
+              <span id="sidebar-count" class="badge sidebar-count">0</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="sidebar-section device-section">
+          <label class="section-label" for="device-filter">来源设备</label>
+          <div class="sidebar-select">
+            <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#monitor"></use></svg>
+            <select id="device-filter" name="device-filter">
+              <option value="all">全部设备</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="local-note">
+            <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#lock"></use></svg>
+            <strong>先在本地，好好保存</strong>
+            <p>收藏留在你的浏览器里，<br>跨设备同步由你决定。</p>
+          </div>
+          <button id="settings-open" class="sidebar-link" type="button" aria-haspopup="dialog" aria-controls="settings-dialog">
+            <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#settings"></use></svg>
+            <span>设置与同步</span>
+          </button>
+          <p class="sidebar-footnote"><span class="status-dot" aria-hidden="true"></span>本地优先 · 自己掌握</p>
+        </div>
+      </aside>
+
+      <main id="main-content" class="main-content" tabindex="-1">
+        <header class="page-header">
+          <div class="page-heading">
+            <p class="eyebrow">整理标签，也整理思路</p>
+            <h1>我的收藏</h1>
+            <p class="page-description">把暂时用不到的页面，留给下一次灵感。</p>
+          </div>
+          <div class="sync-status">
+            <div class="sync-action">
+              <span id="sync-label" class="sync-label">本地模式</span>
+              <button id="sync-button" class="button button-surface" type="button" aria-describedby="sync-detail">
+                <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#sync"></use></svg>
+                <span>立即同步</span>
+              </button>
+            </div>
+            <p id="sync-detail" class="sync-detail">未配置 WebDAV · 仅保存在本地</p>
+          </div>
+        </header>
+
+        <section class="capture-panel" aria-labelledby="capture-heading">
+          <div class="capture-copy">
+            <span class="capture-mark" aria-hidden="true"><svg class="icon"><use href="icons/ui.svg#save"></use></svg></span>
+            <div>
+              <h2 id="capture-heading">把浏览器收拾清爽</h2>
+              <p>收起打开的页面，需要时再接着看。</p>
+            </div>
+          </div>
+          <div class="capture-controls">
+            <div class="capture-buttons">
+              <button id="save-window" class="button button-primary" type="button">
+                <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#save"></use></svg>
+                保存当前窗口
+              </button>
+              <button id="save-all" class="button button-surface" type="button">保存全部窗口</button>
+            </div>
+            <label class="checkbox-label" for="capture-close">
+              <input id="capture-close" name="capture-close" type="checkbox" checked>
+              保存后关闭标签页
+            </label>
+          </div>
+        </section>
+
+        <section class="stats-grid" aria-label="收藏概览">
+          <div class="stat-card">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#tab"></use></svg><span>已存标签</span></div>
+            <strong id="stat-tabs" class="stat-value">0</strong>
+            <span class="stat-caption">每一页，都在这里</span>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#folder"></use></svg><span>标签分组</span></div>
+            <strong id="stat-groups" class="stat-value">0</strong>
+            <span class="stat-caption">按每次收纳整理</span>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#monitor"></use></svg><span>来源设备</span></div>
+            <strong id="stat-devices" class="stat-value">0</strong>
+            <span class="stat-caption">灵感不止一处</span>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#deduplicate"></use></svg><span>已去重</span></div>
+            <strong id="stat-duplicates" class="stat-value">0</strong>
+            <span class="stat-caption">相同网址，只留一份</span>
+          </div>
+        </section>
+
+        <section class="library" aria-labelledby="library-heading">
+          <div class="library-heading">
+            <div>
+              <h2 id="library-heading">全部收藏</h2>
+              <p id="result-summary" class="result-summary" aria-live="polite">还没有保存的标签页</p>
+            </div>
+            <div class="library-actions" aria-label="导入与导出">
+              <button id="import-open" class="button button-quiet" type="button" aria-haspopup="dialog" aria-controls="import-dialog">
+                <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#upload"></use></svg>导入
+              </button>
+              <span class="action-divider" aria-hidden="true"></span>
+              <button id="export-md" class="button button-quiet" type="button">
+                <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#document"></use></svg>导出 Markdown
+              </button>
+              <button id="export-json" class="button button-quiet" type="button">
+                <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#download"></use></svg>备份 JSON
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="search-field">
+              <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#search"></use></svg>
+              <label class="sr-only" for="search">搜索标题、网址或分组</label>
+              <input id="search" name="search" type="search" placeholder="搜索标题、网址或分组…" autocomplete="off">
+            </div>
+            <div class="sort-field">
+              <svg class="icon" aria-hidden="true"><use href="icons/ui.svg#sort"></use></svg>
+              <label class="sr-only" for="sort-order">排序方式</label>
+              <select id="sort-order" name="sort-order">
+                <option value="latest">最近保存优先</option>
+                <option value="oldest">最早保存优先</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="groups" class="groups" aria-label="已保存的标签分组"></div>
+
+          <section id="empty-state" class="empty-state" aria-labelledby="empty-title">
+            <div class="empty-art" aria-hidden="true">
+              <span class="empty-sheet empty-sheet-back"></span>
+              <span class="empty-sheet empty-sheet-front"><svg class="icon"><use href="icons/ui.svg#bookmark"></use></svg><span></span><span></span></span>
+              <span class="empty-check"><svg class="icon"><use href="icons/ui.svg#check"></use></svg></span>
+            </div>
+            <h3 id="empty-title">少一点标签，多一点专注</h3>
+            <p>点击「保存当前窗口」，把打开的页面收进来。<br>需要时再恢复，从容接着看。</p>
+            <div class="empty-hint"><kbd>Alt</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>S</kbd><span class="shortcut-description">快捷收纳当前窗口</span></div>
+          </section>
+        </section>
+
+        <footer class="page-footer">
+          <span>好内容，值得慢慢看。</span>
+          <span><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#lock"></use></svg>本地保存，按需同步</span>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="settings-dialog" class="dialog settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-description">
+      <form id="settings-form" class="dialog-form" method="dialog">
+        <div class="dialog-header">
+          <div><p class="eyebrow">按自己的方式整理</p><h2 id="settings-title">设置与同步</h2></div>
+          <button id="settings-close" class="icon-button" type="button" aria-label="关闭设置"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#close"></use></svg></button>
+        </div>
+        <div class="dialog-body">
+          <p id="settings-description" class="dialog-description">收藏默认保存在此浏览器。需要时，再连接你的 WebDAV。</p>
+          <fieldset class="form-section">
+            <legend>这台设备</legend>
+            <div class="form-field">
+              <label for="device-name">设备名称 <span class="field-optional">必填</span></label>
+              <input id="device-name" name="device-name" type="text" required maxlength="80" autocomplete="off" placeholder="例如：工作电脑" aria-describedby="device-name-help" autofocus>
+              <p id="device-name-help" class="field-help">显示在标签旁，方便识别收藏的来源。</p>
+            </div>
+          </fieldset>
+          <fieldset class="form-section">
+            <legend>跨设备同步 <span class="field-optional">选填</span></legend>
+            <div class="form-field">
+              <label for="dav-url">WebDAV 目录地址</label>
+              <input id="dav-url" name="dav-url" type="url" placeholder="https://dav.example.com/dav/SaveTab/" autocomplete="off" spellcheck="false" aria-describedby="dav-url-help dav-http-help">
+              <p id="dav-url-help" class="field-help">请先在服务器上创建此目录，SaveTab 会在其中读写同步文件。</p>
+              <p id="dav-http-help" class="field-help">建议使用 HTTPS；使用 HTTP 时，传输的数据不加密。</p>
+            </div>
+            <div class="form-grid">
+              <div class="form-field"><label for="dav-user">用户名</label><input id="dav-user" name="dav-user" type="text" autocomplete="off" spellcheck="false" aria-describedby="credentials-help"></div>
+              <div class="form-field"><label for="dav-password">密码</label><input id="dav-password" name="dav-password" type="password" autocomplete="off" aria-describedby="credentials-help"></div>
+            </div>
+            <p id="credentials-help" class="field-help credentials-help"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#lock"></use></svg>凭据仅保存在当前浏览器本地，不写入同步文件。</p>
+            <label class="setting-toggle" for="auto-sync"><input id="auto-sync" name="auto-sync" type="checkbox" aria-describedby="auto-sync-help"><span><strong>自动同步</strong><small id="auto-sync-help">每 5 分钟同步一次，需要浏览器保持运行。</small></span></label>
+          </fieldset>
+          <fieldset class="form-section">
+            <legend>收纳偏好</legend>
+            <label class="setting-toggle" for="include-pinned"><input id="include-pinned" name="include-pinned" type="checkbox" aria-describedby="include-pinned-help"><span><strong>包含固定标签页</strong><small id="include-pinned-help">保存窗口时，也收纳浏览器中固定的标签页。</small></span></label>
+          </fieldset>
+          <p id="settings-error" class="form-error" role="status" aria-live="polite" aria-atomic="true"></p>
+        </div>
+        <div class="dialog-footer"><button id="settings-cancel" class="button button-quiet" type="button">取消</button><button id="settings-save" class="button button-primary" type="submit">保存设置</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" class="dialog dialog-small" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+      <div class="dialog-header"><h2 id="confirm-title">确认操作</h2></div>
+      <div class="dialog-body"><p id="confirm-description" class="dialog-description">请确认是否继续此操作。</p></div>
+      <div class="dialog-footer"><button id="confirm-cancel" class="button button-quiet" type="button" autofocus>取消</button><button id="confirm-accept" class="button button-primary danger" type="button">确认</button></div>
+    </dialog>
+
+    <dialog id="rename-dialog" class="dialog dialog-small" aria-labelledby="rename-title" aria-describedby="rename-description">
+      <form id="rename-form" class="dialog-form" method="dialog">
+        <div class="dialog-header"><h2 id="rename-title">重命名分组</h2></div>
+        <div class="dialog-body"><p id="rename-description" class="dialog-description">给这次收藏起个容易找到的名字。</p><div class="form-field"><label for="rename-input">分组名称</label><input id="rename-input" name="rename-input" type="text" maxlength="120" required autocomplete="off" placeholder="例如：周末想读的文章" autofocus></div></div>
+        <div class="dialog-footer"><button id="rename-cancel" class="button button-quiet" type="button">取消</button><button id="rename-submit" class="button button-primary" type="submit">保存名称</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="import-dialog" class="dialog" aria-labelledby="import-title" aria-describedby="import-description">
+      <div class="dialog-header"><h2 id="import-title">导入收藏</h2></div>
+      <div class="dialog-body">
+        <p id="import-description" class="dialog-description">支持 OneTab 文本与 SaveTab 的 JSON 备份。</p>
+        <div class="form-field"><label for="import-text">粘贴内容</label><textarea id="import-text" name="import-text" rows="7" spellcheck="false" placeholder="https://example.com | 页面标题&#10;https://example.org | 另一篇想读的文章" aria-describedby="import-format-help" autofocus></textarea><p id="import-format-help" class="field-help">OneTab 格式：网址 | 标题，每行一条；也可以粘贴 JSON。</p></div>
+        <div class="form-field file-field"><label for="import-file">或选择本地文件</label><input id="import-file" name="import-file" type="file" accept=".json,.txt" aria-describedby="import-note"></div>
+        <div id="import-note" class="import-note"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#document"></use></svg><p>JSON 备份可还原保存日期；Markdown 用于导出给 AI 阅读，不作为备份导入。</p></div>
+      </div>
+      <div class="dialog-footer"><button id="import-cancel" class="button button-quiet" type="button">取消</button><button id="import-submit" class="button button-primary" type="button">导入收藏</button></div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

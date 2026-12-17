@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "SaveTab · 标签收藏与同步",
+  "short_name": "SaveTab",
+  "version": "0.1.0",
+  "description": "一键收起浏览器标签，跨设备 WebDAV 同步、自动去重，导出带保存日期和标题的 Markdown。",
+  "minimum_chrome_version": "120",
+  "permissions": ["tabs", "storage", "contextMenus", "alarms", "unlimitedStorage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "SaveTab", "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" } },
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "options_page": "manage.html#settings",
+  "commands": {
+    "save-window": { "suggested_key": { "default": "Alt+Shift+S", "mac": "Alt+Shift+S" }, "description": "保存并收起当前窗口的网页" },
+    "open-manager": { "description": "打开 SaveTab 管理页" }
+  },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none';" }
+}

@@ -1,0 +1,35 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - run: npm run check
+      - name: Check version tag
+        run: node --input-type=module -e 'import fs from "node:fs"; const v=JSON.parse(fs.readFileSync("package.json")).version; if (process.env.GITHUB_REF_NAME !== `v${v}`) throw new Error("Tag must match package version");'
+      - run: npm run build
+      - run: npm run test:e2e
+        env:
+          SAVETAB_EXTENSION_DIR: dist/savetab
+      - name: Publish installable archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt --title "SaveTab $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md --verify-tag
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: release-test-results
+          path: test-results/
+          if-no-files-found: ignore
