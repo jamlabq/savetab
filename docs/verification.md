@@ -7,9 +7,18 @@
 - 修复设备改名后来源设备拆分：保存记录和分组关联稳定设备 ID，设备注册表传播最新显示名称；旧版本无 ID 记录支持迁移和人工选择旧名称。
 - `npm test`：95 个测试全部通过，覆盖设备身份迁移、同名设备区分、Markdown 导出、设置改名和既有 WebDAV 流程。
 - `npm run check`：Manifest、资源路径、JavaScript 语法及 CSP 检查通过。
-- `npm run build`：生成 `savetab-chrome-v0.1.3.zip`；构建包需在发布后补充 SHA-256、文件数和公开 Release 校验记录。
+- `npm run build`：生成包含 20 个运行文件的 `savetab-chrome-v0.1.3.zip`，根目录为 `manifest.json`，没有测试用的 localhost 预授权。
 - `SAVETAB_EXTENSION_DIR=dist/savetab npm run test:e2e`：12 个真实 Chromium 流程通过，包含改名后来源筛选仍保持同一稳定 ID。
-- 当前仅准备发布到仓库 `main`，未声称覆盖真实坚果云账号或实机 Edge；公开 Release 附件校验将在 GitHub Actions 完成后补录。
+- GitHub Actions Test `50022381148` 与 Release `50022391853` 均成功（Ubuntu 24.04）。
+- 公开 Release：<https://github.com/jamlabq/savetab/releases/tag/v0.1.3>，包含 `savetab-chrome-v0.1.3.zip`（48,317 字节）及 `SHA256SUMS.txt`。
+- 实际下载两个公开附件，校验文件、GitHub 资产与本地构建 SHA-256 一致，ZIP 的 20 个文件全部与源码逐一比较一致。
+- 上述测试使用本地 HTTP 服务，没有访问用户的真实坚果云账号，也没有声明实机 Edge 验证。
+
+公开安装包 SHA-256：
+
+```text
+1c910e8aedbd1314f8d8d52f96c934fe87aa2bd25b2349c380dc09ab7e642571  savetab-chrome-v0.1.3.zip
+```
 
 ## v0.1.2
 
