@@ -34,3 +34,42 @@ test('page titles containing raw HTML and Markdown formatting stay plain text', 
   assert.match(md,/&lt;img/);
   assert.match(md,/\\\*\\\*bold/);
 });
+
+test('Markdown resolves renamed stable devices without changing dates or save counts', () => {
+  const state = captureTabs(emptyState(), [{url:'https://example.com', title:'文章'}], {
+    at: '2026-12-17T01:00:00.000Z',
+    deviceName: '旧名称',
+    groupTitle: '阅读'
+  }).state;
+  state.devices = [{id:'device-a', name:'工作电脑', updatedAt:'2026-12-18T01:00:00.000Z'}];
+  state.tabs[0].saves[0].deviceId = 'device-a';
+  const md = exportMarkdown(state, {at:'2026-12-19T01:00:00.000Z'});
+  assert.match(md, /工作电脑/);
+  assert.doesNotMatch(md, /旧名称/);
+  assert.match(md, /2026-12-17T01:00:00.000Z/);
+  assert.match(md, /保存次数：1/);
+});
+
+test('Markdown deduplicates by stable identity and labels same-name devices separately', () => {
+  let state = captureTabs(emptyState(), [{url:'https://example.com', title:'文章'}], {
+    at: '2026-12-17T01:00:00.000Z',
+    deviceName: '工作电脑',
+    groupTitle: '阅读'
+  }).state;
+  state = captureTabs(state, [{url:'https://example.com', title:'文章'}], {
+    at: '2026-12-17T02:00:00.000Z',
+    deviceName: '工作电脑',
+    groupId: state.groups[0].id
+  }).state;
+  state.devices = [
+    {id:'device-a', name:'工作电脑', updatedAt:'2026-12-17T01:00:00.000Z'},
+    {id:'device-b', name:'工作电脑', updatedAt:'2026-12-17T02:00:00.000Z'}
+  ];
+  state.tabs[0].saves[0].deviceId = 'device-a';
+  state.tabs[0].saves[1].deviceId = 'device-b';
+  const md = exportMarkdown(state, {at:'2026-12-19T01:00:00.000Z'});
+  assert.match(md, /保存设备：工作电脑（1）、工作电脑（2）/);
+  assert.match(md, /2026-12-17T01:00:00.000Z（工作电脑（1））/);
+  assert.match(md, /2026-12-17T02:00:00.000Z（工作电脑（2））/);
+  assert.match(md, /保存次数：2/);
+});

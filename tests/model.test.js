@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { emptyState, normalizeUrl, captureTabs, mergeStates, deleteTabs, deleteGroup, renameGroup, isActive, validateState } from '../extension/lib/model.js';
+import { emptyState, normalizeUrl, captureTabs, mergeStates, deleteTabs, deleteGroup, renameGroup, isActive, validateState, migrateDeviceState } from '../extension/lib/model.js';
 import { importData } from '../extension/lib/import.js';
 
 const earlier = '2026-12-17T01:00:00.000Z';
@@ -118,4 +118,58 @@ test('canonical merge order does not depend on the operating-system locale', () 
   const script='import {mergeStates} from "./extension/lib/model.js"; const state=JSON.parse(process.argv[1]); console.log(JSON.stringify(mergeStates(state,state)))';
   const run=locale=>execFileSync(process.execPath,['--input-type=module','-e',script,JSON.stringify(state)],{env:{...process.env,LANG:locale,LC_ALL:locale},encoding:'utf8'});
   assert.equal(run('en_US.UTF-8'),run('tr_TR.UTF-8'));
+});
+
+test('renaming a device keeps legacy saves under one stable source identity', () => {
+  const legacy = captureTabs(emptyState(), [{ url: 'https://example.com/old' }], {
+    at: earlier,
+    deviceName: '旧工作电脑',
+    groupId: 'old-group',
+    groupTitle: '旧收藏'
+  }).state;
+  const renamed = migrateDeviceState(legacy, {
+    deviceId: 'device-work',
+    deviceName: '新工作电脑',
+    legacyDeviceNames: ['旧工作电脑'],
+    at: later
+  });
+  assert.equal(renamed.tabs[0].saves[0].deviceId, 'device-work');
+  assert.equal(renamed.groups[0].deviceId, 'device-work');
+  assert.deepEqual(renamed.devices, [{ id: 'device-work', name: '新工作电脑', updatedAt: later }]);
+  assert.equal(renamed.tabs[0].saves[0].deviceName, '旧工作电脑', 'Historical names remain in the raw event');
+});
+
+test('legacy records from an unselected source remain separate during device migration', () => {
+  const state = captureTabs(emptyState(), [{ url: 'https://example.com/other' }], {
+    at: earlier,
+    deviceName: '另一台电脑',
+    groupId: 'other-group'
+  }).state;
+  const migrated = migrateDeviceState(state, {
+    deviceId: 'device-work',
+    deviceName: '工作电脑',
+    legacyDeviceNames: [],
+    at: later
+  });
+  assert.equal(migrated.tabs[0].saves[0].deviceId, undefined);
+  assert.equal(migrated.groups[0].deviceId, undefined);
+  assert.deepEqual(migrated.devices, [{ id: 'device-work', name: '工作电脑', updatedAt: later }]);
+});
+
+test('device registry merges a rename without splitting the source identity', () => {
+  const old = captureTabs(emptyState(), [{ url: 'https://example.com/old-name' }], {
+    at: earlier,
+    deviceId: 'device-work',
+    deviceName: '旧名称',
+    groupId: 'old-name-group'
+  }).state;
+  const renamed = captureTabs(emptyState(), [{ url: 'https://example.com/new-name' }], {
+    at: later,
+    deviceId: 'device-work',
+    deviceName: '新名称',
+    groupId: 'new-name-group'
+  }).state;
+  const merged = mergeStates(old, renamed);
+  assert.deepEqual(merged.devices, [{ id: 'device-work', name: '新名称', updatedAt: later }]);
+  assert.equal(merged.tabs.filter(tab => isActive(tab)).length, 2);
 });

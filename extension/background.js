@@ -1,16 +1,30 @@
-import { emptyState, validateState, mergeStates, deleteTabs, deleteGroup, renameGroup, isActive } from './lib/model.js';
+import { emptyState, validateState, mergeStates, deleteTabs, deleteGroup, renameGroup, isActive, migrateDeviceState } from './lib/model.js';
 import { createQueue, saveBrowserTabs, restoreTabs } from './lib/browser.js';
 import { importData } from './lib/import.js';
 import { resolveWebDavUrl, syncWebDav } from './lib/webdav.js';
 
 const queue = createQueue();
-const defaults = { deviceName: '我的设备', webdav: { url: '', username: '', password: '' }, autoSync: false, includePinned: false };
+const defaults = { deviceName: '我的设备', deviceId: '', webdav: { url: '', username: '', password: '' }, autoSync: false, includePinned: false };
+
+function newDeviceId() {
+  return `device-${crypto.randomUUID()}`;
+}
 
 async function load() {
   const stored = await chrome.storage.local.get(['state', 'settings', 'syncStatus']);
+  let state = stored.state ? validateState(stored.state) : emptyState();
+  let settings = { ...defaults, ...stored.settings, webdav: { ...defaults.webdav, ...stored.settings?.webdav } };
+  if (!settings.deviceId) {
+    settings = { ...settings, deviceId: newDeviceId() };
+    state = migrateDeviceState(state, { deviceId: settings.deviceId, deviceName: settings.deviceName, legacyDeviceNames: [settings.deviceName] });
+    await chrome.storage.local.set({ state, settings });
+  } else if (!state.devices.some(device => device.id === settings.deviceId)) {
+    state = migrateDeviceState(state, { deviceId: settings.deviceId, deviceName: settings.deviceName, legacyDeviceNames: [] });
+    await chrome.storage.local.set({ state });
+  }
   return {
-    state: stored.state ? validateState(stored.state) : emptyState(),
-    settings: { ...defaults, ...stored.settings, webdav: { ...defaults.webdav, ...stored.settings?.webdav } },
+    state,
+    settings,
     syncStatus: stored.syncStatus || { phase: 'idle', lastSyncedAt: null, error: '' }
   };
 }
@@ -71,13 +85,20 @@ async function saveSettings(input, previous) {
   if (typeof input?.deviceName !== 'string' || !input.deviceName.trim()) throw new Error('请输入设备名称');
   const webdav = { url: String(input.webdav?.url || '').trim(), username: String(input.webdav?.username || ''), password: String(input.webdav?.password || '') };
   if (webdav.url) resolveWebDavUrl(webdav.url);
-  const settings = { deviceName: input.deviceName.trim().slice(0, 80), webdav, autoSync: Boolean(input.autoSync), includePinned: Boolean(input.includePinned) };
+  const deviceName = input.deviceName.trim().slice(0, 80);
+  const deviceId = previous.settings.deviceId || newDeviceId();
+  const state = migrateDeviceState(previous.state, {
+    deviceId,
+    deviceName,
+    legacyDeviceNames: Array.isArray(input.legacyDeviceNames) ? input.legacyDeviceNames : [],
+  });
+  const settings = { deviceName, deviceId, webdav, autoSync: Boolean(input.autoSync), includePinned: Boolean(input.includePinned) };
   const changedEndpoint = JSON.stringify(webdav) !== JSON.stringify(previous.settings.webdav);
   const syncStatus = changedEndpoint ? { phase: 'idle', lastSyncedAt: null, error: '' } : previous.syncStatus;
-  await chrome.storage.local.set({ settings, syncStatus });
+  await chrome.storage.local.set({ state, settings, syncStatus });
   await scheduleSync(settings);
   await markChanged(settings);
-  return { settings, syncStatus };
+  return { state, settings, syncStatus };
 }
 
 async function handle(message) {
@@ -108,7 +129,7 @@ async function handle(message) {
     }
     case 'import': {
       if (typeof message.text !== 'string' || message.text.length > 20_000_000) throw new Error('导入文件为空或超过 20 MB');
-      const imported = importData(message.text, { deviceName: data.settings.deviceName });
+      const imported = importData(message.text, { deviceId: data.settings.deviceId, deviceName: data.settings.deviceName });
       const state = mergeStates(data.state, imported);
       await persist(state); await markChanged(data.settings);
       return { state, imported: imported.tabs.filter(isActive).length };
@@ -140,7 +161,8 @@ chrome.runtime.onInstalled.addListener(details => {
     const data = await load();
     if (!data.settings.deviceName || data.settings.deviceName === defaults.deviceName) {
       data.settings.deviceName = `我的设备 ${crypto.randomUUID().slice(0, 4)}`;
-      await chrome.storage.local.set({ settings: data.settings });
+      data.state = migrateDeviceState(data.state, { deviceId: data.settings.deviceId, deviceName: data.settings.deviceName, legacyDeviceNames: [] });
+      await chrome.storage.local.set({ state: data.state, settings: data.settings });
     }
     await scheduleSync(data.settings); await updateBadge(data.state);
     if (details.reason === 'install') await openManager();
