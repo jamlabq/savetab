@@ -38,6 +38,17 @@ function config(url, overrides = {}) {
   return { url, username: 'user', password: 'private-password', ...overrides };
 }
 
+function routeFetchTo(origin) {
+  const local = new URL(origin);
+  return (target, init) => {
+    const mapped = new URL(target);
+    mapped.protocol = local.protocol;
+    mapped.hostname = local.hostname;
+    mapped.port = local.port;
+    return fetch(mapped, init);
+  };
+}
+
 async function serve(t, handler) {
   const requests = [];
   const errors = [];
@@ -309,6 +320,20 @@ test('an empty quoted strong ETag is usable as an If-Match condition', async (t)
   assert.equal((await syncWebDav(config(url), localState, options())).etag, null);
 });
 
+test('accepts a Nutstore token ETag returned without quotes', async (t) => {
+  const etag = 'PU6pmhI38CCsZKXxlU0NcQ';
+  const { url, requests } = await serve(t, (request, response) => {
+    assert.equal(request.url, '/dav/SaveTab/savetab.json');
+    if (request.method === 'GET') sendState(response, localState, etag);
+    else {
+      assert.equal(request.headers['if-match'], etag);
+      response.writeHead(204).end();
+    }
+  });
+  assert.equal((await syncWebDav(config('https://dav.jianguoyun.com/dav/SaveTab/'), localState, options({ fetchImpl: routeFetchTo(url) }))).etag, null);
+  assert.deepEqual(requests.map((request) => request.method), ['GET', 'PUT']);
+});
+
 for (const status of [401, 403]) {
   for (const phase of ['GET', 'PUT']) {
     test(`${phase} ${status} returns a clear Chinese error without credentials or response details`, async (t) => {
@@ -326,6 +351,39 @@ for (const status of [401, 403]) {
     });
   }
 }
+
+test('a missing file reported as GET 409 prepares its directory and uploads', async (t) => {
+  let prepared = false;
+  const { url, requests } = await serve(t, (request, response) => {
+    if (request.method === 'GET') {
+      assert.equal(request.url, '/dav/SaveTab/savetab.json');
+      response.writeHead(prepared ? 404 : 409).end();
+    }
+    else if (request.method === 'PUT') {
+      assert.equal(request.url, '/dav/SaveTab/savetab.json');
+      assert.equal(request.headers['if-none-match'], '*');
+      if (!prepared) response.writeHead(409).end();
+      else {
+        assert.deepEqual(JSON.parse(request.body), localState);
+        response.writeHead(201).end();
+      }
+    } else {
+      assert.equal(request.method, 'MKCOL');
+      assert.equal(request.url, '/dav/SaveTab/');
+      prepared = true;
+      response.writeHead(201).end();
+    }
+  });
+  const result = await syncWebDav(config('https://dav.jianguoyun.com/dav/SaveTab/'), localState, options({ fetchImpl: routeFetchTo(url), maxRetries: 0 }));
+  assert.deepEqual(result.state, localState);
+  assert.deepEqual(requests.map((request) => request.method), ['GET', 'PUT', 'MKCOL', 'GET', 'PUT']);
+});
+
+test('a non-Nutstore GET 409 is reported as a conflict without creating or overwriting data', async (t) => {
+  const { url, requests } = await serve(t, (_request, response) => response.writeHead(409).end());
+  await assert.rejects(syncWebDav(config(url), localState, options()), /409/);
+  assert.deepEqual(requests.map((request) => request.method), ['GET']);
+});
 
 for (const missingStatus of [404, 409]) {
   test(`a missing directory (PUT ${missingStatus}) is created automatically even with no conflict retries`, async (t) => {

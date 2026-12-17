@@ -66,6 +66,16 @@ function httpError(status, method) {
   }
 }
 
+function isUsableEtag(value, allowUnquoted) {
+  // Nutstore returns its opaque entity tag without the quotes required by
+  // RFC 9110. It is still a single opaque token and works as an If-Match
+  // value, so accept that provider-compatible form while rejecting weak,
+  // wildcard, comma-separated and whitespace-containing values.
+  return /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value) || (
+    allowUnquoted && /^[!#$%&'+\-.^_`|~0-9A-Za-z]+$/.test(value)
+  );
+}
+
 async function request(url, init, fetchImpl, timeoutMs) {
   const controller = new AbortController();
   let timedOut = false;
@@ -151,6 +161,7 @@ export async function syncWebDav(config, localState, {
 } = {}) {
   if (!config || typeof config !== 'object') throw new Error('WebDAV 配置无效。');
   const url = resolveWebDavUrl(config.url);
+  const nutstore = new URL(url).hostname === 'dav.jianguoyun.com';
   const username = config.username ?? '';
   const password = config.password ?? '';
   if (
@@ -170,7 +181,8 @@ export async function syncWebDav(config, localState, {
     const downloaded = await request(url, { method: 'GET', headers }, fetchImpl, timeoutMs);
     let remote = null;
     let condition;
-    if (downloaded.status === 404) {
+    const missingFile = downloaded.status === 404 || (nutstore && downloaded.status === 409);
+    if (missingFile) {
       condition = { 'If-None-Match': '*' };
     } else if (downloaded.status === 200) {
       let parsed;
@@ -180,9 +192,9 @@ export async function syncWebDav(config, localState, {
         throw new Error('WebDAV 远端文件不是有效的 JSON，已停止同步，请先修复远端文件。');
       }
       remote = validatedState(parsed, validate, '远端');
-      // RFC entity-tag syntax: require one quoted, strong opaque tag.
-      if (!/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(downloaded.etag ?? '')) {
-        throw new Error('WebDAV 服务器未提供有效的强 ETag，无法安全同步，请检查服务器配置。');
+      // Accept standard quoted tags and Nutstore's unquoted opaque tokens.
+      if (!isUsableEtag(downloaded.etag ?? '', nutstore)) {
+        throw new Error('WebDAV 服务器未提供可用于并发保护的 ETag，无法安全同步，请检查服务器配置。');
       }
       condition = { 'If-Match': downloaded.etag };
     } else {
@@ -208,7 +220,7 @@ export async function syncWebDav(config, localState, {
       headers: { ...headers, ...condition, 'Content-Type': 'application/json; charset=utf-8' },
       body,
     }, fetchImpl, timeoutMs);
-    if (downloaded.status === 404 && [404, 409].includes(uploaded.status) && !preparedDirectory) {
+    if (missingFile && [404, 409].includes(uploaded.status) && !preparedDirectory) {
       preparedDirectory = true;
       await prepareDirectory(url, headers, fetchImpl, timeoutMs);
       // Another device may have initialized the file during directory setup.
