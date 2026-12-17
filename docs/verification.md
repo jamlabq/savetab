@@ -1,5 +1,16 @@
 # 验证记录
 
+## v0.1.3
+
+验证日期：2026-12-17。
+
+- 修复设备改名后来源设备拆分：保存记录和分组关联稳定设备 ID，设备注册表传播最新显示名称；旧版本无 ID 记录支持迁移和人工选择旧名称。
+- `npm test`：95 个测试全部通过，覆盖设备身份迁移、同名设备区分、Markdown 导出、设置改名和既有 WebDAV 流程。
+- `npm run check`：Manifest、资源路径、JavaScript 语法及 CSP 检查通过。
+- `npm run build`：生成 `savetab-chrome-v0.1.3.zip`；构建包需在发布后补充 SHA-256、文件数和公开 Release 校验记录。
+- `SAVETAB_EXTENSION_DIR=dist/savetab npm run test:e2e`：12 个真实 Chromium 流程通过，包含改名后来源筛选仍保持同一稳定 ID。
+- 当前仅准备发布到仓库 `main`，未声称覆盖真实坚果云账号或实机 Edge；公开 Release 附件校验将在 GitHub Actions 完成后补录。
+
 ## v0.1.2
 
 验证日期：2026-12-17。

@@ -12,13 +12,15 @@
 
 ## 数据合同
 
-`state = { schemaVersion: 1, groups: Group[], tabs: SavedTab[] }`。
+`state = { schemaVersion: 1, devices: Device[], groups: Group[], tabs: SavedTab[] }`。
+
+`Device = { id, name, updatedAt }`。设备 ID 在当前浏览器安装中保持稳定，设备名称可以修改；界面和导出通过 ID 归并同一设备的历史名称。
 
 `Group = { id, title, createdAt, updatedAt, deviceName, deletedAt: string|null }`。
 
 `SavedTab = { id: canonicalUrl, url: canonicalUrl, title, groupId, createdAt, updatedAt, saves: SaveEvent[], deletedAt: string|null }`。
 
-`SaveEvent = { id: UUID, at: ISO-8601-UTC, deviceName }`。导出时从 saves 计算首次、最近保存和保存次数，并列出全部保存时间及设备。
+`SaveEvent = { id: UUID, at: ISO-8601-UTC, deviceName, deviceId? }`。`deviceId` 为空时表示旧版本数据，只能按历史名称识别；导出时从 saves 计算首次、最近保存和保存次数，并列出全部保存时间及设备。
 
 核心导出 `emptyState()`, `validateState(value) -> normalized state or throw`, `mergeStates(a,b)`, `normalizeUrl(raw)`, `isActive(tab)`, `captureTabs(state, rawTabs, options) -> {state, added, duplicates, saved}`, `deleteTabs(state, ids, at)`, `renameGroup(state,id,title,at)`, `deleteGroup(state,id,at)`, `exportMarkdown(state, options)`, `importData(text, options)`。
 

@@ -8,7 +8,7 @@ SaveTab 是一个类似 OneTab 的 **Chrome / Edge 桌面扩展**：本地保存
 
 ## 安装
 
-1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.2.zip`，解压到一个长期保留的文件夹。
+1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.3.zip`，解压到一个长期保留的文件夹。
 2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 3. 开启右上角「开发者模式」，点击「加载已解压的扩展程序」，选择**直接包含 `manifest.json` 的文件夹**。
 4. 将 SaveTab 固定到工具栏。
@@ -35,7 +35,7 @@ SaveTab 是一个类似 OneTab 的 **Chrome / Edge 桌面扩展**：本地保存
 
 填写上述坚果云官方根地址（末尾 `/` 可省略）时，默认在 `SaveTab` 目录保存数据，完整路径为 `/dav/SaveTab/savetab.json`。已有的自定义目录或 `.json` 文件地址仍可继续使用，原有同步位置保持不变：目录地址使用其中的 `savetab.json`，`.json` 地址直接使用该文件。其他服务商请填写其提供的完整 WebDAV 地址。
 
-建议给设备取不同名称，便于筛选和追溯保存来源。可启用自动同步：修改后约 30 秒同步一次，同时每 5 分钟同步。
+设备名称可以随时修改；设备身份与名称分开保存，改名后不会在来源设备中产生重复项。升级旧版本后，如果设置中出现“合并本机旧名称”，只勾选确实属于这台电脑的旧名称。可启用自动同步：修改后约 30 秒同步一次，同时每 5 分钟同步。
 
 自动创建缺少的目录使用 `MKCOL`，同步读写使用 `GET` / `PUT`。服务器需支持强 ETag、`If-Match`、`If-None-Match` 和冲突时的 `412` 响应；反向代理需保留这些头。地址须为实际 WebDAV 接口，不是登录页或重定向链接。用户名 / 应用密码在独立字段填写，不要嵌入 URL。HTTPS 为推荐方式；HTTP 会明文传输凭据和数据。
 
@@ -91,7 +91,7 @@ npm run test:e2e
 npm run build
 ```
 
-生成 `dist/savetab-chrome-v0.1.2.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
+生成 `dist/savetab-chrome-v0.1.3.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
 
 测试覆盖 URL 去重、跨设备合并、删除传播、保存后关闭、Markdown 转义、JSON / OneTab 导入和真实 HTTP WebDAV 请求。浏览器集成测试使用两个独立 Chromium 配置和本地 WebDAV 服务；测试副本预授权 localhost，避免依赖无头浏览器的原生权限对话框，正式包仍为可选权限。截图、导出文件和 Playwright trace 位于 `test-results/`。
 
