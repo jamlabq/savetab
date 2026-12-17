@@ -42,7 +42,7 @@ export function normalizeUrl(raw) {
 }
 
 export function emptyState() {
-  return { schemaVersion: SCHEMA_VERSION, groups: [], tabs: [] };
+  return { schemaVersion: SCHEMA_VERSION, groups: [], tabs: [], devices: [] };
 }
 
 function validateSaveEvent(event) {
@@ -50,7 +50,12 @@ function validateSaveEvent(event) {
   assertNonEmptyString(event.id, '保存记录 ID');
   assertIso(event.at, '保存时间');
   assertNonEmptyString(event.deviceName, '设备名');
-  return { id: event.id, at: new Date(event.at).toISOString(), deviceName: event.deviceName };
+  const result = { id: event.id, at: new Date(event.at).toISOString(), deviceName: event.deviceName };
+  if (event.deviceId !== undefined) {
+    assertNonEmptyString(event.deviceId, '设备 ID');
+    result.deviceId = event.deviceId.trim();
+  }
+  return result;
 }
 
 function validateGroup(group) {
@@ -60,13 +65,30 @@ function validateGroup(group) {
   assertIso(group.createdAt, '分组创建时间');
   assertIso(group.updatedAt, '分组更新时间');
   if (group.deletedAt !== null) assertIso(group.deletedAt, '分组删除时间');
-  return {
+  const result = {
     id: group.id,
     title: group.title,
     createdAt: new Date(group.createdAt).toISOString(),
     updatedAt: new Date(group.updatedAt).toISOString(),
     deviceName: typeof group.deviceName === 'string' && group.deviceName.trim() ? group.deviceName : '未知设备',
     deletedAt: group.deletedAt ? new Date(group.deletedAt).toISOString() : null
+  };
+  if (group.deviceId !== undefined) {
+    assertNonEmptyString(group.deviceId, '设备 ID');
+    result.deviceId = group.deviceId.trim();
+  }
+  return result;
+}
+
+function validateDevice(device) {
+  if (!device || typeof device !== 'object') throw new Error('设备格式无效');
+  assertNonEmptyString(device.id, '设备 ID');
+  assertNonEmptyString(device.name, '设备名');
+  assertIso(device.updatedAt, '设备更新时间');
+  return {
+    id: device.id.trim(),
+    name: device.name.trim().slice(0, 80),
+    updatedAt: new Date(device.updatedAt).toISOString()
   };
 }
 
@@ -104,6 +126,9 @@ export function validateState(value) {
   if (!value || typeof value !== 'object') throw new Error('数据格式无效');
   if (value.schemaVersion !== SCHEMA_VERSION) throw new Error(`不支持的数据版本：${value.schemaVersion}`);
   if (!Array.isArray(value.groups) || !Array.isArray(value.tabs)) throw new Error('数据缺少分组或标签列表');
+  if (value.devices !== undefined && !Array.isArray(value.devices)) throw new Error('设备列表格式无效');
+  const devices = (value.devices || []).map(validateDevice);
+  if (new Set(devices.map(device => device.id)).size !== devices.length) throw new Error('设备 ID 重复');
   const groups = value.groups.map(validateGroup);
   const groupIds = new Set(groups.map(group => group.id));
   if (groupIds.size !== groups.length) throw new Error('分组 ID 重复');
@@ -112,7 +137,8 @@ export function validateState(value) {
   if (tabIds.size !== tabs.length) throw new Error('标签 URL 重复');
   groups.sort((a,b)=>compareTime(a.createdAt,b.createdAt)||compareId(a.id,b.id));
   tabs.sort((a,b)=>compareTime(b.updatedAt,a.updatedAt)||compareId(a.id,b.id));
-  return { schemaVersion: SCHEMA_VERSION, groups, tabs };
+  devices.sort((a, b) => compareId(a.id, b.id));
+  return { schemaVersion: SCHEMA_VERSION, groups, tabs, devices };
 }
 
 function compareTime(a, b) {
@@ -139,7 +165,9 @@ function chooseLatest(a, b) {
 
 function mergeGroup(a, b) {
   const latest = chooseLatest(a, b);
-  return { ...latest, createdAt: compareTime(a.createdAt, b.createdAt) <= 0 ? a.createdAt : b.createdAt, deletedAt: maxDate(a.deletedAt, b.deletedAt) };
+  const result = { ...latest, createdAt: compareTime(a.createdAt, b.createdAt) <= 0 ? a.createdAt : b.createdAt, deletedAt: maxDate(a.deletedAt, b.deletedAt) };
+  if (!result.deviceId && (a.deviceId || b.deviceId)) result.deviceId = a.deviceId || b.deviceId;
+  return result;
 }
 
 function mergeTab(a, b) {
@@ -147,7 +175,9 @@ function mergeTab(a, b) {
   const events = new Map();
   for (const event of [...a.saves, ...b.saves]) {
     const existing = events.get(event.id);
-    if (!existing || JSON.stringify(event) > JSON.stringify(existing)) events.set(event.id,event);
+    if (!existing || (!existing.deviceId && event.deviceId) || (
+      existing.deviceId === event.deviceId && JSON.stringify(event) > JSON.stringify(existing)
+    )) events.set(event.id, event);
   }
   return {
     ...latest,
@@ -175,9 +205,43 @@ export function mergeStates(left, right) {
   const state = {
     schemaVersion: SCHEMA_VERSION,
     groups: [...groups.values()].sort((x, y) => compareTime(x.createdAt, y.createdAt) || compareId(x.id, y.id)),
-    tabs: [...tabs.values()].sort((x, y) => compareTime(y.updatedAt, x.updatedAt) || compareId(x.id, y.id))
+    tabs: [...tabs.values()].sort((x, y) => compareTime(y.updatedAt, x.updatedAt) || compareId(x.id, y.id)),
+    devices: mergeDevices(a.devices, b.devices)
   };
+  for (const group of state.groups) ensureDevice(state.devices, group.deviceId, group.deviceName, group.updatedAt);
+  for (const tab of state.tabs) for (const event of tab.saves) ensureDevice(state.devices, event.deviceId, event.deviceName, event.at);
   return validateState(state);
+}
+
+function compareDevice(a, b) {
+  return compareTime(a.updatedAt, b.updatedAt) || compareId(a.name, b.name);
+}
+
+function mergeDevices(left = [], right = []) {
+  const devices = new Map();
+  for (const device of [...left, ...right]) {
+    const existing = devices.get(device.id);
+    if (!existing || compareDevice(device, existing) > 0) devices.set(device.id, device);
+  }
+  return [...devices.values()];
+}
+
+function addDeviceFromSource(devices, id, name, updatedAt) {
+  if (!id || !name) return;
+  const existing = devices.find(device => device.id === id);
+  if (!existing) {
+    devices.push({ id, name, updatedAt });
+    return;
+  }
+  if (existing.name !== name && (compareTime(updatedAt, existing.updatedAt) > 0 || (updatedAt === existing.updatedAt && name > existing.name))) {
+    existing.name = name;
+    existing.updatedAt = updatedAt;
+  }
+}
+
+function ensureDevice(devices, id, name, updatedAt) {
+  if (!id || !name || devices.some(device => device.id === id)) return;
+  devices.push({ id, name, updatedAt });
 }
 
 function normalizeAt(at) {
@@ -202,6 +266,7 @@ function addGroup(state, options, at) {
     deviceName: String(options.deviceName || '未知设备').trim().slice(0, 80) || '未知设备',
     deletedAt: null
   };
+  if (options.deviceId) group.deviceId = options.deviceId;
   return { state: { ...state, groups: [...state.groups, group] }, group };
 }
 
@@ -217,6 +282,7 @@ export function captureTabs(inputState, rawTabs, options = {}) {
   let state = validateState(inputState);
   const at = normalizeAt(options.at);
   const deviceName = String(options.deviceName || '未知设备').trim().slice(0, 80) || '未知设备';
+  const deviceId = typeof options.deviceId === 'string' && options.deviceId.trim() ? options.deviceId.trim() : undefined;
   const candidates = [];
   const seen = new Set();
   for (const rawTab of rawTabs || []) {
@@ -236,6 +302,7 @@ export function captureTabs(inputState, rawTabs, options = {}) {
   for (const candidate of candidates) {
     const existingIndex = tabs.findIndex(tab => tab.id === candidate.url);
     const event = { id: makeId('save'), at, deviceName };
+    if (deviceId) event.deviceId = deviceId;
     if (existingIndex < 0) {
       tabs.push({ id: candidate.url, url: candidate.url, title: candidate.title, groupId: groupResult.group.id, createdAt: at, updatedAt: at, saves: [event], deletedAt: null });
       added++;
@@ -245,8 +312,38 @@ export function captureTabs(inputState, rawTabs, options = {}) {
     tabs[existingIndex] = { ...current, title: candidate.title, groupId: groupResult.group.id, updatedAt: at, saves: [...current.saves, event], deletedAt: current.deletedAt };
     duplicates++;
   }
-  const groups = state.groups.map(group => group.id === groupResult.group.id ? { ...group, updatedAt: at, deletedAt: null } : group);
-  return { state: validateState({ ...state, groups, tabs }), added, duplicates, saved: candidates.length, groupId: groupResult.group.id };
+  const groups = state.groups.map(group => group.id === groupResult.group.id ? {
+    ...group,
+    updatedAt: at,
+    deletedAt: null,
+    ...(deviceId ? { deviceId } : {})
+  } : group);
+  const devices = [...state.devices];
+  if (deviceId) addDeviceFromSource(devices, deviceId, deviceName, at);
+  return { state: validateState({ ...state, groups, tabs, devices }), added, duplicates, saved: candidates.length, groupId: groupResult.group.id };
+}
+
+/** Associate selected legacy display names with this browser's stable device ID. */
+export function migrateDeviceState(inputState, { deviceId, deviceName, legacyDeviceNames = [], at } = {}) {
+  const state = validateState(inputState);
+  assertNonEmptyString(deviceId, '设备 ID');
+  assertNonEmptyString(deviceName, '设备名');
+  const updatedAt = normalizeAt(at);
+  const names = new Set((Array.isArray(legacyDeviceNames) ? legacyDeviceNames : [])
+    .filter(name => typeof name === 'string' && name.trim())
+    .map(name => name.trim()));
+  const groups = state.groups.map(group => (
+    !group.deviceId && names.has(group.deviceName) ? { ...group, deviceId: deviceId.trim() } : group
+  ));
+  const tabs = state.tabs.map(tab => ({
+    ...tab,
+    saves: tab.saves.map(event => (
+      !event.deviceId && names.has(event.deviceName) ? { ...event, deviceId: deviceId.trim() } : event
+    ))
+  }));
+  const devices = [...state.devices];
+  addDeviceFromSource(devices, deviceId.trim(), deviceName.trim().slice(0, 80), updatedAt);
+  return validateState({ ...state, groups, tabs, devices });
 }
 
 export function deleteTabs(inputState, ids, at) {

@@ -23,6 +23,19 @@ test('save-and-close persists before closing and skips fixed, private and intern
   assert.equal(result.closed,1);
 });
 
+test('browser capture forwards the stable device identity with the display name', async () => {
+  const { browser } = fixture();
+  let saved;
+  await saveBrowserTabs({
+    browser,
+    state: emptyState(),
+    settings: { deviceId: 'device-work', deviceName: '工作电脑' },
+    persist: async state => { saved = state; },
+  });
+  assert.equal(saved.groups[0].deviceId, 'device-work');
+  assert.equal(saved.tabs[0].saves[0].deviceId, 'device-work');
+});
+
 test('a storage failure never closes any browser tab',async()=>{
   const {browser,events}=fixture();
   await assert.rejects(saveBrowserTabs({browser,state:emptyState(),close:true,persist:async()=>{throw new Error('disk full');},openManager:async()=>events.push('manager')}),/disk full/);

@@ -193,6 +193,11 @@
               <input id="device-name" name="device-name" type="text" required maxlength="80" autocomplete="off" placeholder="例如：工作电脑" aria-describedby="device-name-help" autofocus>
               <p id="device-name-help" class="field-help">显示在标签旁，方便识别收藏的来源。</p>
             </div>
+            <div id="legacy-device-section" class="form-field" hidden>
+              <label>合并本机旧名称 <span class="field-optional">选填</span></label>
+              <p class="field-help">如果列表中的旧名称属于这台电脑，请勾选对应名称；名称相同的其他设备不会自动合并。</p>
+              <div id="legacy-device-options" aria-label="可合并的本机旧名称"></div>
+            </div>
           </fieldset>
           <fieldset class="form-section">
             <legend>跨设备同步 <span class="field-optional">选填</span></legend>

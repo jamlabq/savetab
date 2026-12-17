@@ -22,7 +22,7 @@ export async function saveBrowserTabs({ browser, state, scope = 'window', close 
   const eligible = rawTabs.filter(tab => /^https?:\/\//i.test(tab.url || '') && !tab.incognito && (settings.includePinned || !tab.pinned));
   // Keep an immutable snapshot: pages can navigate while storage is being written.
   const snapshots = eligible.map(tab => ({ ...tab }));
-  const result = captureTabs(state, snapshots, { deviceName: settings.deviceName });
+  const result = captureTabs(state, snapshots, { deviceId: settings.deviceId, deviceName: settings.deviceName });
   if (!result.saved) throw new Error('没有可保存的网页。默认跳过固定标签、无痕窗口和浏览器内部页面。');
   const savedRecords = new Map(result.state.tabs.map(tab => [tab.id, tab]));
   if (snapshots.some(tab => !isActive(savedRecords.get(normalizeUrl(tab.url))))) {

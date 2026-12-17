@@ -187,7 +187,13 @@ try {
   const b=await launch('B');
   await step('first sync creates missing storage, then a second profile reuses the library via an explicit file address',async()=>{
     assert.equal(directoryExists,false);
-    await configure(a.page,'工作电脑'); await sync(a.page);
+    const oldDeviceLabel = await a.page.locator('#device-filter option').nth(1).textContent();
+    await a.page.locator('#device-filter').selectOption({ label: oldDeviceLabel });
+    const oldDeviceKey = await a.page.locator('#device-filter').inputValue();
+    await configure(a.page,'工作电脑');
+    assert.deepEqual(await a.page.locator('#device-filter option').allTextContents(), ['全部设备', '工作电脑'], 'Renaming the local device must not create a second source');
+    assert.equal(await a.page.locator('#device-filter').inputValue(), oldDeviceKey, 'The source filter keeps the stable device key after a rename');
+    await sync(a.page);
     assert.equal(directoryExists,true); assert.equal(mkcolCount,1);
     assert.deepEqual(davRequests.slice(0,5),[
       {method:'GET',path:'/dav/savetab.json'}, {method:'PUT',path:'/dav/savetab.json'},
@@ -203,9 +209,9 @@ try {
     await Promise.all([sync(a.page),sync(b.page)]);
     await sync(a.page); await sync(b.page);
     await expectCount(a.page,6); await expectCount(b.page,6);
-    await a.page.locator('#device-filter').selectOption('家用电脑');
+    await a.page.locator('#device-filter').selectOption({ label: '家用电脑' });
     assert.equal(await a.page.locator('.tab-row').count(),1);
-    await a.page.locator('#device-filter').selectOption('');
+    await a.page.locator('#device-filter').selectOption({ label: '全部设备' });
   });
   await step('a deletion propagates to a stale device and stays deleted after merging back',async()=>{
     await a.page.getByRole('button',{name:'删除 B 的离线收藏',exact:true}).click();

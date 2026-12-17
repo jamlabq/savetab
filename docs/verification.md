@@ -10,6 +10,8 @@
 - `npm run build`：生成 `savetab-chrome-v0.1.2.zip`，19 个运行文件逐一与源码比较一致；Manifest 版本为 0.1.2，没有测试用的 localhost 预授权。
 - `SAVETAB_EXTENSION_DIR=dist/savetab npm run test:e2e`：12 个真实 Chromium 流程通过，两个独立配置；服务端初始没有同步目录，拒绝 PUT，插件自动 MKCOL 后重新读取再上传；另一配置使用显式文件地址读取同一收藏，不重复创建目录。
 - 独立审查确认路径兼容、有限目录创建、创建后重新读取合并及独立冲突重试符合要求；独立运行 61 个 WebDAV 测试通过，没有发现发布阻碍。
+- GitHub Actions Test `50008825028` 与 Release `50008835085` 均成功；公开 v0.1.2 Release 包含 `savetab-chrome-v0.1.2.zip`（44,966 字节）及 `SHA256SUMS.txt`。
+- 实际下载两个公开附件，校验文件、GitHub 资产摘要与本地构建 SHA-256 一致，ZIP 的 19 个文件全部与源码逐一比较一致。
 - 上述测试使用本地 HTTP 服务，没有访问用户的真实坚果云账号，也没有声明真实服务或实机 Edge 验证。
 
 本地安装包 SHA-256：

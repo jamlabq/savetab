@@ -1,5 +1,6 @@
 import { isActive } from './lib/model.js';
 import { exportMarkdown } from './lib/markdown.js';
+import { deviceKey, deviceName, deviceSources, legacyDeviceNames } from './lib/devices.js';
 import { resolveWebDavUrl } from './lib/webdav.js';
 import { api, formatTime, download, element } from './lib/ui.js';
 
@@ -46,8 +47,12 @@ async function refresh() {
   render();
 }
 
-function devicesOf(tabs) {
-  return [...new Set(tabs.flatMap(tab => tab.saves.map(save => save.deviceName)))].sort((a,b) => a.localeCompare(b, 'zh-CN'));
+function deviceLabels(state) {
+  return new Map(deviceSources(state).map(source => [source.key, source.label]));
+}
+
+function displayDevice(state, source, labels = deviceLabels(state)) {
+  return labels.get(deviceKey(source)) || deviceName(state, source);
 }
 
 function renderSync() {
@@ -64,16 +69,16 @@ function renderSync() {
 function render() {
   const tabs = data.state.tabs.filter(isActive);
   const groupIds = new Set(tabs.map(tab => tab.groupId));
-  const devices = devicesOf(tabs);
+  const devices = deviceSources(data.state);
   $('sidebar-count').textContent = tabs.length;
   $('stat-tabs').textContent = tabs.length;
   $('stat-groups').textContent = groupIds.size;
   $('stat-devices').textContent = devices.length;
   $('stat-duplicates').textContent = tabs.reduce((total, tab) => total + tab.saves.length - 1, 0);
   const selected = $('device-filter').value;
-  $('device-filter').replaceChildren(new Option('全部设备', ''));
-  for (const name of devices) $('device-filter').add(new Option(name, name));
-  if (devices.includes(selected)) $('device-filter').value = selected;
+  $('device-filter').replaceChildren(new Option('全部设备', 'all'));
+  for (const source of devices) $('device-filter').add(new Option(source.label, source.key));
+  if (devices.some(source => source.key === selected)) $('device-filter').value = selected;
   renderSync();
   renderGroups();
 }
@@ -94,7 +99,7 @@ function askDelete(title, description, operation) {
   $('confirm-dialog').showModal();
 }
 
-function renderTab(tab) {
+function renderTab(tab, labels) {
   const row = element('li', 'tab-row');
   const hostname = new URL(tab.url).hostname;
   const icon = element('span', 'site-icon', hostname.replace(/^www\./, '')[0].toUpperCase());
@@ -106,8 +111,8 @@ function renderTab(tab) {
   title.rel = 'noopener noreferrer';
   title.title = `${tab.title}\n${tab.url}`;
   const last = tab.saves.at(-1);
-  const meta = element('div', 'tab-meta', `${hostname} · ${formatTime(last.at, true)} · ${last.deviceName}${tab.saves.length > 1 ? ` · 保存 ${tab.saves.length} 次` : ''}`);
-  meta.title = tab.saves.map(save => `${formatTime(save.at)} · ${save.deviceName}`).join('\n');
+  const meta = element('div', 'tab-meta', `${hostname} · ${formatTime(last.at, true)} · ${displayDevice(data.state, last, labels)}${tab.saves.length > 1 ? ` · 保存 ${tab.saves.length} 次` : ''}`);
+  meta.title = tab.saves.map(save => `${formatTime(save.at)} · ${displayDevice(data.state, save, labels)}`).join('\n');
   content.append(title, meta);
   const actions = element('div', 'tab-actions');
   actions.append(
@@ -130,8 +135,9 @@ function renderGroups() {
   const query = $('search').value.trim().toLocaleLowerCase();
   const device = $('device-filter').value;
   const active = data.state.tabs.filter(isActive);
+  const labels = deviceLabels(data.state);
   const titles = new Map(data.state.groups.map(group => [group.id, group.title]));
-  const filtered = active.filter(tab => (!device || tab.saves.some(save => save.deviceName === device)) && (!query || `${tab.title} ${tab.url} ${titles.get(tab.groupId) || ''}`.toLocaleLowerCase().includes(query)));
+  const filtered = active.filter(tab => ((device === 'all' || !device) || tab.saves.some(save => deviceKey(save) === device)) && (!query || `${tab.title} ${tab.url} ${titles.get(tab.groupId) || ''}`.toLocaleLowerCase().includes(query)));
   const direction = $('sort-order').value === 'oldest' ? 1 : -1;
   const groups = data.state.groups.filter(group => filtered.some(tab => tab.groupId === group.id)).sort((a,b) => direction * (Date.parse(a.createdAt)-Date.parse(b.createdAt)) || a.id.localeCompare(b.id));
   const fragment = document.createDocumentFragment();
@@ -142,7 +148,7 @@ function renderGroups() {
     const header = element('div', 'group-header');
     const heading = element('div', 'group-heading');
     const title = element('h2', 'group-title', group.title);
-    heading.append(title, element('p', 'group-meta', `${formatTime(group.createdAt)} · ${group.deviceName} · ${tabs.length} 个页面`));
+    heading.append(title, element('p', 'group-meta', `${formatTime(group.createdAt)} · ${displayDevice(data.state, group, labels)} · ${tabs.length} 个页面`));
     const actions = element('div', 'group-actions');
     actions.append(
       button('重命名', `重命名分组 ${group.title}`, async () => {
@@ -166,7 +172,7 @@ function renderGroups() {
     );
     header.append(heading, actions);
     const list = element('ul', 'tab-list');
-    for (const tab of tabs) list.append(renderTab(tab));
+    for (const tab of tabs) list.append(renderTab(tab, labels));
     card.append(header, list); fragment.append(card);
   }
   $('groups').replaceChildren(fragment);
@@ -193,8 +199,29 @@ function openSettings() {
   $('dav-password').value = data.settings.webdav.password;
   $('auto-sync').checked = data.settings.autoSync;
   $('include-pinned').checked = data.settings.includePinned;
+  renderLegacyDeviceNames();
   $('settings-error').textContent = '';
   if (!$('settings-dialog').open) $('settings-dialog').showModal();
+}
+
+function renderLegacyDeviceNames() {
+  const section = $('legacy-device-section');
+  const options = $('legacy-device-options');
+  const names = legacyDeviceNames(data.state);
+  section.hidden = names.length === 0;
+  options.replaceChildren(...names.map((name, index) => {
+    const id = `legacy-device-name-${index}`;
+    const label = element('label', 'checkbox-label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = id;
+    input.name = 'legacy-device-names';
+    input.value = name;
+    const text = element('span', '', name);
+    label.htmlFor = id;
+    label.append(input, text);
+    return label;
+  }));
 }
 
 for (const scope of ['window', 'all']) $('save-' + scope).addEventListener('click', event => action(event.currentTarget, async () => {
@@ -217,7 +244,8 @@ $('settings-form').addEventListener('submit', async event => {
     deviceName: $('device-name').value.trim(),
     webdav: { url: $('dav-url').value.trim(), username: $('dav-user').value, password: $('dav-password').value },
     autoSync: $('auto-sync').checked,
-    includePinned: $('include-pinned').checked
+    includePinned: $('include-pinned').checked,
+    legacyDeviceNames: [...document.querySelectorAll('#legacy-device-options input[name="legacy-device-names"]:checked')].map(input => input.value)
   };
   // Request within this user gesture; do not defer until a background message.
   let grant;
