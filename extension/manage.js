@@ -101,8 +101,11 @@ function askDelete(title, description, operation) {
 
 function renderTab(tab, labels) {
   const row = element('li', 'tab-row');
-  const hostname = new URL(tab.url).hostname;
-  const icon = element('span', 'site-icon', hostname.replace(/^www\./, '')[0].toUpperCase());
+  const parsedUrl = new URL(tab.url);
+  const hostname = parsedUrl.hostname;
+  const siteName = hostname ? hostname.replace(/^www\./, '') : '本地文件';
+  const iconSource = hostname ? hostname.replace(/^www\./, '') : String(tab.title || siteName).trim();
+  const icon = element('span', 'site-icon', iconSource[0]?.toUpperCase() || '文');
   icon.setAttribute('aria-hidden', 'true');
   const content = element('div', 'tab-content');
   const title = element('a', 'tab-title', tab.title);
@@ -111,7 +114,7 @@ function renderTab(tab, labels) {
   title.rel = 'noopener noreferrer';
   title.title = `${tab.title}\n${tab.url}`;
   const last = tab.saves.at(-1);
-  const meta = element('div', 'tab-meta', `${hostname} · ${formatTime(last.at, true)} · ${displayDevice(data.state, last, labels)}${tab.saves.length > 1 ? ` · 保存 ${tab.saves.length} 次` : ''}`);
+  const meta = element('div', 'tab-meta', `${siteName} · ${formatTime(last.at, true)} · ${displayDevice(data.state, last, labels)}${tab.saves.length > 1 ? ` · 保存 ${tab.saves.length} 次` : ''}`);
   meta.title = tab.saves.map(save => `${formatTime(save.at)} · ${displayDevice(data.state, save, labels)}`).join('\n');
   content.append(title, meta);
   const actions = element('div', 'tab-actions');

@@ -177,11 +177,13 @@ try {
     await popup.locator('#popup-close').uncheck(); await popup.locator('#popup-capture-window').click();
     await expectCount(a.page,3); await popup.close(); await article.close();
     await importText(a.page,`${origin}/page/four | OneTab 导入文章`); await expectCount(a.page,4);
+    await importText(a.page,'file:///C:/Docs/%E6%8A%A5%E5%91%8A.pdf'); await expectCount(a.page,5);
+    await a.page.getByRole('link', { name: '报告.pdf', exact: true }).waitFor();
   });
   await step('invalid import is atomic and reports a visible error', async () => {
     await a.page.locator('#import-open').click(); await a.page.locator('#import-text').fill('not a valid url');
     await a.page.locator('#import-submit').click();
-    await a.page.locator('#toast.error.visible').waitFor(); await expectCount(a.page,4);
+    await a.page.locator('#toast.error.visible').waitFor(); await expectCount(a.page,5);
     await a.page.locator('#import-cancel').click();
   });
   const b=await launch('B');
@@ -199,8 +201,8 @@ try {
       {method:'GET',path:'/dav/savetab.json'}, {method:'PUT',path:'/dav/savetab.json'},
       {method:'MKCOL',path:'/dav/'}, {method:'GET',path:'/dav/savetab.json'}, {method:'PUT',path:'/dav/savetab.json'},
     ]);
-    assert.equal(JSON.parse(remote).tabs.length,4); assert.ok(!remote.includes('secret-for-test'));
-    await configure(b.page,'家用电脑','secret-for-test',`${origin}/dav/savetab.json`); await sync(b.page); await expectCount(b.page,4);
+    assert.equal(JSON.parse(remote).tabs.length,5); assert.ok(!remote.includes('secret-for-test'));
+    await configure(b.page,'家用电脑','secret-for-test',`${origin}/dav/savetab.json`); await sync(b.page); await expectCount(b.page,5);
     assert.equal(mkcolCount,1,'Reusing existing storage must not recreate the directory');
   });
   await step('concurrent offline additions are unioned across profiles without losing either change',async()=>{
@@ -208,29 +210,29 @@ try {
     await importText(b.page,`${origin}/page/from-b | B 的离线收藏`);
     await Promise.all([sync(a.page),sync(b.page)]);
     await sync(a.page); await sync(b.page);
-    await expectCount(a.page,6); await expectCount(b.page,6);
+    await expectCount(a.page,7); await expectCount(b.page,7);
     await a.page.locator('#device-filter').selectOption({ label: '家用电脑' });
     assert.equal(await a.page.locator('.tab-row').count(),1);
     await a.page.locator('#device-filter').selectOption({ label: '全部设备' });
   });
   await step('a deletion propagates to a stale device and stays deleted after merging back',async()=>{
     await a.page.getByRole('button',{name:'删除 B 的离线收藏',exact:true}).click();
-    await a.page.locator('#confirm-accept').click(); await expectCount(a.page,5);
-    await sync(a.page); await sync(b.page); await expectCount(b.page,5); await sync(a.page); await expectCount(a.page,5);
+    await a.page.locator('#confirm-accept').click(); await expectCount(a.page,6);
+    await sync(a.page); await sync(b.page); await expectCount(b.page,6); await sync(a.page); await expectCount(a.page,6);
   });
   await step('failed authentication and corrupted remote data leave the local library intact',async()=>{
     await configure(a.page,'工作电脑','wrong-password');
     const before=putCount; await a.page.locator('#sync-button').click();
     await a.page.waitForFunction(()=>document.getElementById('sync-label').textContent==='同步未完成');
-    await expectCount(a.page,5); assert.equal(putCount,before);
+    await expectCount(a.page,6); assert.equal(putCount,before);
     await configure(a.page,'工作电脑'); const backup=remote; remote='{ broken json';
     await a.page.locator('#sync-button').click();
     await a.page.waitForFunction(()=>document.getElementById('sync-label').textContent==='同步未完成');
-    await expectCount(a.page,5); assert.equal(remote,'{ broken json'); remote=backup;
+    await expectCount(a.page,6); assert.equal(remote,'{ broken json'); remote=backup;
     await sync(a.page);
   });
   await step('saved data survives a management-page reload and the layout fits desktop and narrow windows',async()=>{
-    await a.page.reload(); await expectCount(a.page,5);
+    await a.page.reload(); await expectCount(a.page,6);
     await a.page.screenshot({path:join(results,'savetab-desktop.png'),fullPage:true});
     await a.page.setViewportSize({width:760,height:900});
     assert.equal(await a.page.evaluate(()=>document.documentElement.scrollWidth > window.innerWidth),false);
