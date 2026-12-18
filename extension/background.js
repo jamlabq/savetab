@@ -129,7 +129,18 @@ async function handle(message) {
     }
     case 'import': {
       if (typeof message.text !== 'string' || message.text.length > 20_000_000) throw new Error('导入文件为空或超过 20 MB');
-      const imported = importData(message.text, { deviceId: data.settings.deviceId, deviceName: data.settings.deviceName });
+      const trimmed = message.text.trim();
+      const isJson = trimmed.startsWith('{');
+      const importGroupId = `import:${data.settings.deviceId}`;
+      const existingImportGroup = data.state.groups.find(group => group.id === importGroupId);
+      const imported = importData(message.text, {
+        deviceId: data.settings.deviceId,
+        deviceName: data.settings.deviceName,
+        ...(isJson ? {} : {
+          groupId: importGroupId,
+          groupTitle: existingImportGroup?.title || `导入内容 · ${data.settings.deviceName}`
+        })
+      });
       const state = mergeStates(data.state, imported);
       await persist(state); await markChanged(data.settings);
       return { state, imported: imported.tabs.filter(isActive).length };

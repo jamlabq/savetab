@@ -19,6 +19,22 @@ function assertNonEmptyString(value, label) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${label}不能为空`);
 }
 
+function validateFaviconUrl(value) {
+  assertNonEmptyString(value, 'favicon URL');
+  const raw = value.trim();
+  if (raw.length > 2_000_000) throw new Error('favicon URL过长');
+  if (/^data:image\//i.test(raw)) return raw;
+  let url;
+  try { url = new URL(raw); } catch { throw new Error('favicon URL 无效'); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('favicon URL 协议无效');
+  return url.href;
+}
+
+function safeFaviconUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  try { return validateFaviconUrl(value); } catch { return undefined; }
+}
+
 export function normalizeUrl(raw) {
   assertNonEmptyString(raw, 'URL');
   let url;
@@ -114,6 +130,7 @@ function validateTab(tab, groupIds) {
     id: url,
     url,
     title: String(tab.title || url).trim(),
+    ...(tab.faviconUrl !== undefined ? { faviconUrl: validateFaviconUrl(tab.faviconUrl) } : {}),
     groupId: tab.groupId,
     createdAt: new Date(tab.createdAt).toISOString(),
     updatedAt: new Date(tab.updatedAt).toISOString(),
@@ -179,7 +196,7 @@ function mergeTab(a, b) {
       existing.deviceId === event.deviceId && JSON.stringify(event) > JSON.stringify(existing)
     )) events.set(event.id, event);
   }
-  return {
+  const result = {
     ...latest,
     id: a.id,
     url: a.url,
@@ -187,6 +204,8 @@ function mergeTab(a, b) {
     saves: [...events.values()].sort((left, right) => compareTime(left.at, right.at) || compareId(left.id, right.id)),
     deletedAt: maxDate(a.deletedAt, b.deletedAt)
   };
+  if (!result.faviconUrl && (a.faviconUrl || b.faviconUrl)) result.faviconUrl = a.faviconUrl || b.faviconUrl;
+  return result;
 }
 
 export function isActive(tab) {
@@ -293,7 +312,8 @@ export function captureTabs(inputState, rawTabs, options = {}) {
     try { url = normalizeUrl(rawTab.url); } catch { continue; }
     if (seen.has(url)) continue;
     seen.add(url);
-    candidates.push({ url, title: String(rawTab.title || url).trim() || url });
+    const faviconUrl = safeFaviconUrl(rawTab.favIconUrl);
+    candidates.push({ url, title: String(rawTab.title || url).trim() || url, ...(faviconUrl ? { faviconUrl } : {}) });
   }
   if (candidates.length === 0) return { state, added: 0, duplicates: 0, saved: 0, groupId: null };
   const groupResult = addGroup(state, { ...options, deviceName }, at);
@@ -306,12 +326,12 @@ export function captureTabs(inputState, rawTabs, options = {}) {
     const event = { id: makeId('save'), at, deviceName };
     if (deviceId) event.deviceId = deviceId;
     if (existingIndex < 0) {
-      tabs.push({ id: candidate.url, url: candidate.url, title: candidate.title, groupId: groupResult.group.id, createdAt: at, updatedAt: at, saves: [event], deletedAt: null });
+      tabs.push({ id: candidate.url, url: candidate.url, title: candidate.title, ...(candidate.faviconUrl ? { faviconUrl: candidate.faviconUrl } : {}), groupId: groupResult.group.id, createdAt: at, updatedAt: at, saves: [event], deletedAt: null });
       added++;
       continue;
     }
     const current = tabs[existingIndex];
-    tabs[existingIndex] = { ...current, title: candidate.title, groupId: groupResult.group.id, updatedAt: at, saves: [...current.saves, event], deletedAt: current.deletedAt };
+    tabs[existingIndex] = { ...current, title: candidate.title, ...(candidate.faviconUrl ? { faviconUrl: candidate.faviconUrl } : {}), groupId: groupResult.group.id, updatedAt: at, saves: [...current.saves, event], deletedAt: current.deletedAt };
     duplicates++;
   }
   const groups = state.groups.map(group => group.id === groupResult.group.id ? {

@@ -21,7 +21,12 @@ const server = createServer(async (request, response) => {
   if (url.pathname.startsWith('/page/')) {
     const name = url.pathname.split('/').at(-1);
     response.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' });
-    response.end(`<!doctype html><title>阅读资料 ${name}</title><h1>Local fixture ${name}</h1>`);
+    response.end(`<!doctype html><link rel="icon" href="/favicon.svg"><title>阅读资料 ${name}</title><h1>Local fixture ${name}</h1>`);
+    return;
+  }
+  if (url.pathname === '/favicon.svg') {
+    response.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+    response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#23766a"/><path d="M4 8h8M8 4v8" stroke="white" stroke-width="2"/></svg>');
     return;
   }
   if (!['/dav/', '/dav/savetab.json'].includes(url.pathname)) { response.writeHead(404); response.end(); return; }
@@ -152,7 +157,8 @@ try {
   await step('search, rename and restoring a page work through the real extension', async () => {
     await a.page.locator('#search').fill('two'); assert.equal(await a.page.locator('.tab-row').count(),1);
     await a.page.locator('#search').fill('');
-    await a.page.locator('.group-actions button').filter({hasText:'重命名'}).first().click();
+    await a.page.locator('.group-menu summary').first().click();
+    await a.page.locator('.group-menu').first().getByRole('button', { name: /重命名分组/ }).click();
     await a.page.locator('#rename-input').fill('研究资料'); await a.page.locator('#rename-submit').click();
     await a.page.getByRole('heading',{name:'研究资料',exact:true}).waitFor();
     const created = a.context.waitForEvent('page');
@@ -160,6 +166,24 @@ try {
     const restored = await created; await restored.waitForLoadState();
     assert.match(restored.url(), /\/page\//); await restored.close();
     await expectCount(a.page, 2);
+  });
+  await step('groups collapse locally, search expands matching groups, and links render favicon fallbacks', async () => {
+    await a.page.locator('#search').fill('');
+    const group = a.page.locator('.group-card').first();
+    const collapse = group.locator('[data-group-collapse]');
+    await collapse.click();
+    assert.equal(await collapse.getAttribute('aria-expanded'), 'false');
+    assert.equal(await group.locator('.tab-list').isHidden(), true);
+    await a.page.reload();
+    await expectCount(a.page, 2);
+    assert.equal(await a.page.locator('.group-card').first().locator('[data-group-collapse]').getAttribute('aria-expanded'), 'false');
+    await a.page.locator('#search').fill('two');
+    assert.equal(await a.page.locator('.group-card').first().locator('[data-group-collapse]').getAttribute('aria-expanded'), 'true');
+    assert.equal(await a.page.locator('.tab-row').count(), 1);
+    assert.equal(await a.page.locator('.site-icon img').count(), 1);
+    assert.ok((await a.page.locator('.group-folder .icon').first().boundingBox()).width > 0);
+    assert.ok((await a.page.locator('.group-actions .icon').first().boundingBox()).width > 0);
+    await a.page.locator('#search').fill('');
   });
   await step('Markdown and JSON exports contain dates, titles and history', async () => {
     const downloadEvent=a.page.waitForEvent('download'); await a.page.locator('#export-md').click();
@@ -179,6 +203,8 @@ try {
     await importText(a.page,`${origin}/page/four | OneTab 导入文章`); await expectCount(a.page,4);
     await importText(a.page,'file:///C:/Docs/%E6%8A%A5%E5%91%8A.pdf'); await expectCount(a.page,5);
     await a.page.getByRole('link', { name: '报告.pdf', exact: true }).waitFor();
+    const importedState = await send(a.page, 'get-state');
+    assert.equal(importedState.state.groups.filter(group => group.id.startsWith('import:')).length, 1);
   });
   await step('invalid import is atomic and reports a visible error', async () => {
     await a.page.locator('#import-open').click(); await a.page.locator('#import-text').fill('not a valid url');
@@ -211,6 +237,9 @@ try {
     await Promise.all([sync(a.page),sync(b.page)]);
     await sync(a.page); await sync(b.page);
     await expectCount(a.page,7); await expectCount(b.page,7);
+    const importedGroups = (await send(a.page, 'get-state')).state.groups.filter(group => group.id.startsWith('import:'));
+    assert.equal(importedGroups.length, 2);
+    assert.notEqual(importedGroups[0].id, importedGroups[1].id);
     await a.page.locator('#device-filter').selectOption({ label: '家用电脑' });
     assert.equal(await a.page.locator('.tab-row').count(),1);
     await a.page.locator('#device-filter').selectOption({ label: '全部设备' });

@@ -68,3 +68,34 @@ test('renaming this device keeps its previous saves under the same stable identi
     assert.equal(store.state.tabs[0].saves[0].deviceName, '旧工作电脑');
   } finally { globalThis.chrome = oldChrome; }
 });
+
+test('repeated text imports reuse one stable group for the current device', async () => {
+  let listener;
+  const event = () => ({ addListener() {} });
+  const store = {
+    state: emptyState(),
+    settings: { deviceName: '工作电脑', deviceId: 'device-work', webdav: { url: '', username: '', password: '' }, autoSync: false, includePinned: false },
+    syncStatus: { phase: 'idle', lastSyncedAt: null, error: '' }
+  };
+  const oldChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: { id: 'import-test-extension', onMessage: { addListener(callback) { listener = callback; } }, onInstalled: event(), onStartup: event() },
+    storage: { local: { get: async () => structuredClone(store), set: async value => Object.assign(store, structuredClone(value)) } },
+    alarms: { clear: async () => {}, create: async () => {}, onAlarm: event() },
+    contextMenus: { onClicked: event(), removeAll: async () => {}, create: () => {} },
+    commands: { onCommand: event() }
+  };
+
+  try {
+    await import(`../extension/background.js?stable-import=${Date.now()}`);
+    const send = message => new Promise(resolve => listener(message, { id: 'import-test-extension' }, resolve));
+    const first = await send({ type: 'import', text: 'https://example.com/one | 第一篇' });
+    const second = await send({ type: 'import', text: 'https://example.com/two | 第二篇' });
+    assert.equal(first.ok, true, first.error);
+    assert.equal(second.ok, true, second.error);
+    const importedGroups = store.state.groups.filter(group => group.id === 'import:device-work');
+    assert.equal(importedGroups.length, 1);
+    assert.equal(importedGroups[0].title, '导入内容 · 工作电脑');
+    assert.equal(store.state.tabs.every(tab => tab.groupId === 'import:device-work'), true);
+  } finally { globalThis.chrome = oldChrome; }
+});

@@ -35,5 +35,12 @@ export function importData(text, options = {}) {
     tabs.push({ url, title });
   }
   if (tabs.length === 0) throw new Error('没有可导入的页面');
-  return captureTabs(emptyState(), tabs, { at: options.at, deviceId: options.deviceId, deviceName: options.deviceName || '导入设备', groupTitle: options.groupTitle || '导入内容', allowFile: true }).state;
+  return captureTabs(emptyState(), tabs, {
+    at: options.at,
+    deviceId: options.deviceId,
+    deviceName: options.deviceName || '导入设备',
+    groupId: options.groupId,
+    groupTitle: options.groupTitle || '导入内容',
+    allowFile: true
+  }).state;
 }

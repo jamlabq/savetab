@@ -15,5 +15,5 @@
     "save-window": { "suggested_key": { "default": "Alt+Shift+S", "mac": "Alt+Shift+S" }, "description": "保存并收起当前窗口的网页" },
     "open-manager": { "description": "打开 SaveTab 管理页" }
   },
-  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none';" }
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; img-src 'self' data: http: https:; base-uri 'none';" }
 }

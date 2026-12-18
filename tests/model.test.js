@@ -23,6 +23,16 @@ test('file URLs normalize for stored data but ordinary browser capture still ski
   assert.equal(captureTabs(emptyState(), [{ url: fileUrl, title: '报告.pdf' }], { at: earlier }).saved, 0);
 });
 
+test('browser capture keeps a safe favicon URL for later management-page rendering', () => {
+  const state = captureTabs(emptyState(), [{
+    url: 'https://example.com/with-icon',
+    title: '有图标的页面',
+    favIconUrl: 'https://example.com/favicon.svg'
+  }], { at: earlier, deviceName: '电脑 A' }).state;
+  assert.equal(state.tabs[0].faviconUrl, 'https://example.com/favicon.svg');
+  assert.throws(() => validateState({ ...state, tabs: [{ ...state.tabs[0], faviconUrl: 'javascript:alert(1)' }] }));
+});
+
 test('a repeated URL is one record with full save history and the new group', () => {
   const first = save(emptyState());
   const result = captureTabs(first, [{ url: 'https://example.com/a?utm_source=x', title: '新标题' }], { at: later, deviceName: '电脑 B', groupId: 'group-b' });
@@ -132,6 +142,41 @@ test('OneTab import skips unsupported protocols without affecting supported line
   assert.equal(imported.tabs.length, 2);
   assert.equal(imported.tabs.some(tab => tab.title === '保留的网页'), true);
   assert.equal(imported.tabs.some(tab => tab.title === '报告.pdf'), true);
+});
+
+test('OneTab text import can reuse a stable per-device group', () => {
+  const imported = importData('https://example.com/kept | 保留的网页', {
+    at: earlier,
+    deviceId: 'device-work',
+    deviceName: '工作电脑',
+    groupId: 'import:device-work',
+    groupTitle: '导入内容 · 工作电脑'
+  });
+
+  assert.equal(imported.groups.length, 1);
+  assert.equal(imported.groups[0].id, 'import:device-work');
+  assert.equal(imported.groups[0].title, '导入内容 · 工作电脑');
+  assert.equal(imported.groups[0].deviceId, 'device-work');
+});
+
+test('stable import groups remain separate when two devices import the same library', () => {
+  const work = importData('https://example.com/work | 工作设备', {
+    at: earlier,
+    deviceId: 'device-work',
+    deviceName: '工作电脑',
+    groupId: 'import:device-work',
+    groupTitle: '导入内容 · 工作电脑'
+  });
+  const home = importData('https://example.com/home | 家庭设备', {
+    at: later,
+    deviceId: 'device-home',
+    deviceName: '家里电脑',
+    groupId: 'import:device-home',
+    groupTitle: '导入内容 · 家里电脑'
+  });
+  const merged = mergeStates(work, home);
+  assert.deepEqual(merged.groups.map(group => group.id).sort(), ['import:device-home', 'import:device-work']);
+  assert.equal(new Set(merged.tabs.map(tab => tab.groupId)).size, 2);
 });
 
 test('file URL title extraction has deterministic fallbacks', () => {

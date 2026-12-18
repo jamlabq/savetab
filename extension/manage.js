@@ -10,6 +10,7 @@ let toastTimer;
 let renameId;
 let confirmAction;
 let pending = 0;
+let uiState = { collapsedGroups: [] };
 
 function toast(message, error = false) {
   const dialog = document.querySelector('dialog[open]');
@@ -44,7 +45,29 @@ async function action(button, operation) {
 
 async function refresh() {
   data = await api('get-state');
+  if (!data.uiStateLoaded) await loadUiState();
   render();
+}
+
+function normalizeUiState(value) {
+  return {
+    collapsedGroups: [...new Set(Array.isArray(value?.collapsedGroups) ? value.collapsedGroups.filter(id => typeof id === 'string' && id) : [])]
+  };
+}
+
+async function loadUiState() {
+  const stored = await chrome.storage.local.get('uiState');
+  uiState = normalizeUiState(stored.uiState);
+  data.uiStateLoaded = true;
+}
+
+async function setGroupCollapsed(groupId, collapsed) {
+  const collapsedGroups = new Set(uiState.collapsedGroups);
+  if (collapsed) collapsedGroups.add(groupId);
+  else collapsedGroups.delete(groupId);
+  uiState = { collapsedGroups: [...collapsedGroups] };
+  await chrome.storage.local.set({ uiState });
+  renderGroups();
 }
 
 function deviceLabels(state) {
@@ -92,6 +115,37 @@ function button(text, label, handler, className = 'button button-quiet') {
   return node;
 }
 
+function icon(node, iconId) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const shapes = {
+    'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
+    folder: [['path', { d: 'M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z' }]],
+    restore: [['path', { d: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2' }]],
+    download: [['path', { d: 'M12 3v13m-4-4 4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2' }]],
+    trash: [['path', { d: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7' }]],
+    more: [['circle', { cx: '5', cy: '12', r: '1', fill: 'currentColor' }], ['circle', { cx: '12', cy: '12', r: '1', fill: 'currentColor' }], ['circle', { cx: '19', cy: '12', r: '1', fill: 'currentColor' }]]
+  };
+  for (const [tag, attributes] of shapes[iconId] || []) {
+    const shape = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+    svg.append(shape);
+  }
+  node.append(svg);
+  return node;
+}
+
+function iconButton(iconId, label, handler, className = 'icon-button') {
+  const node = icon(element('button', className), iconId);
+  node.type = 'button';
+  node.title = label;
+  node.setAttribute('aria-label', label);
+  node.addEventListener('click', () => action(node, handler));
+  return node;
+}
+
 function askDelete(title, description, operation) {
   $('confirm-title').textContent = title;
   $('confirm-description').textContent = description;
@@ -101,12 +155,23 @@ function askDelete(title, description, operation) {
 
 function renderTab(tab, labels) {
   const row = element('li', 'tab-row');
-  const parsedUrl = new URL(tab.url);
-  const hostname = parsedUrl.hostname;
+  let parsedUrl;
+  try { parsedUrl = new URL(tab.url); } catch { parsedUrl = null; }
+  const hostname = parsedUrl?.hostname || '';
   const siteName = hostname ? hostname.replace(/^www\./, '') : '本地文件';
-  const iconSource = hostname ? hostname.replace(/^www\./, '') : String(tab.title || siteName).trim();
-  const icon = element('span', 'site-icon', iconSource[0]?.toUpperCase() || '文');
-  icon.setAttribute('aria-hidden', 'true');
+  const iconSource = String(parsedUrl?.protocol === 'file:' ? tab.title || siteName : hostname || tab.title || siteName).trim();
+  const siteIcon = element('span', 'site-icon');
+  siteIcon.append(element('span', 'site-icon-fallback', iconSource[0]?.toUpperCase() || '文'));
+  siteIcon.setAttribute('aria-hidden', 'true');
+  if (tab.faviconUrl && ['http:', 'https:'].includes(parsedUrl?.protocol)) {
+    const favicon = document.createElement('img');
+    favicon.alt = '';
+    favicon.loading = 'lazy';
+    favicon.src = tab.faviconUrl;
+    favicon.addEventListener('load', () => siteIcon.classList.add('has-favicon'), { once: true });
+    favicon.addEventListener('error', () => favicon.remove(), { once: true });
+    siteIcon.prepend(favicon);
+  }
   const content = element('div', 'tab-content');
   const title = element('a', 'tab-title', tab.title);
   title.href = tab.url;
@@ -114,22 +179,28 @@ function renderTab(tab, labels) {
   title.rel = 'noopener noreferrer';
   title.title = `${tab.title}\n${tab.url}`;
   const last = tab.saves.at(-1);
-  const meta = element('div', 'tab-meta', `${siteName} · ${formatTime(last.at, true)} · ${displayDevice(data.state, last, labels)}${tab.saves.length > 1 ? ` · 保存 ${tab.saves.length} 次` : ''}`);
+  const meta = element('div', 'tab-meta');
+  meta.append(
+    element('span', 'tab-source', siteName),
+    element('span', '', `保存于 ${formatTime(last.at, true)}`),
+    element('span', '', displayDevice(data.state, last, labels)),
+    ...(tab.saves.length > 1 ? [element('span', '', `保存 ${tab.saves.length} 次`)] : [])
+  );
   meta.title = tab.saves.map(save => `${formatTime(save.at)} · ${displayDevice(data.state, save, labels)}`).join('\n');
   content.append(title, meta);
   const actions = element('div', 'tab-actions');
   actions.append(
-    button('↗', `恢复 ${tab.title}`, async () => {
+    iconButton('restore', `恢复 ${tab.title}`, async () => {
       const result = await api('restore', { ids: [tab.id] });
       toast(result.failed ? '页面未能打开，请重试' : '已在新标签页打开，收藏会保留', Boolean(result.failed));
     }, 'icon-button'),
-    button('×', `删除 ${tab.title}`, async () => {
+    iconButton('trash', `删除 ${tab.title}`, async () => {
       askDelete('删除这条收藏？', `“${tab.title}”的删除会在下一次同步时传到其他设备。`, async () => {
         await api('delete-tabs', { ids: [tab.id] }); await refresh(); toast('已删除收藏');
       });
     }, 'icon-button danger')
   );
-  row.append(icon, content, actions);
+  row.append(siteIcon, content, actions);
   return row;
 }
 
@@ -144,21 +215,34 @@ function renderGroups() {
   const direction = $('sort-order').value === 'oldest' ? 1 : -1;
   const groups = data.state.groups.filter(group => filtered.some(tab => tab.groupId === group.id)).sort((a,b) => direction * (Date.parse(a.createdAt)-Date.parse(b.createdAt)) || a.id.localeCompare(b.id));
   const fragment = document.createDocumentFragment();
-  for (const group of groups) {
+  for (const [groupIndex, group] of groups.entries()) {
     const tabs = filtered.filter(tab => tab.groupId === group.id).sort((a,b)=> Date.parse(b.saves.at(-1).at) - Date.parse(a.saves.at(-1).at) || a.title.localeCompare(b.title, 'zh-CN'));
     const card = element('section', 'group-card');
     card.dataset.groupId = group.id;
     const header = element('div', 'group-header');
+    const collapsed = !query && uiState.collapsedGroups.includes(group.id);
+    card.classList.toggle('is-collapsed', collapsed);
+    const listId = `group-tabs-${groupIndex}`;
+    const collapse = iconButton('chevron-down', collapsed ? `展开分组 ${group.title}` : `折叠分组 ${group.title}`, async () => {
+      await setGroupCollapsed(group.id, !uiState.collapsedGroups.includes(group.id));
+    }, 'icon-button group-collapse');
+    collapse.dataset.groupCollapse = 'true';
+    collapse.setAttribute('aria-expanded', String(!collapsed));
+    collapse.setAttribute('aria-controls', listId);
+    const folder = icon(element('span', 'group-folder'), 'folder');
     const heading = element('div', 'group-heading');
-    const title = element('h2', 'group-title', group.title);
-    heading.append(title, element('p', 'group-meta', `${formatTime(group.createdAt)} · ${displayDevice(data.state, group, labels)} · ${tabs.length} 个页面`));
+    const titleLine = element('div', 'group-title-line');
+    titleLine.append(element('h2', 'group-title', group.title), element('span', 'group-count', `${tabs.length} 个页面`));
+    const meta = element('p', 'group-meta');
+    meta.append(
+      element('span', '', `创建于 ${formatTime(group.createdAt, true)}`),
+      element('span', '', `最近保存 ${formatTime(group.updatedAt, true)}`),
+      element('span', '', `来源：${displayDevice(data.state, group, labels)}`)
+    );
+    heading.append(titleLine, meta);
     const actions = element('div', 'group-actions');
     actions.append(
-      button('重命名', `重命名分组 ${group.title}`, async () => {
-        renameId = group.id; $('rename-input').value = group.title; $('rename-dialog').showModal(); $('rename-input').select();
-      }),
-      button('导出', `导出分组 ${group.title} 为 Markdown`, async () => exportMd(group.id)),
-      button('恢复全部', `恢复分组 ${group.title} 的全部页面`, async () => {
+      iconButton('restore', `恢复分组 ${group.title} 的全部页面`, async () => {
         const ids = tabs.map(tab=>tab.id);
         const restore = async () => {
           const result = await api('restore', { ids });
@@ -167,14 +251,31 @@ function renderGroups() {
         if (ids.length > 20) askDelete('恢复这个分组？', `将打开 ${ids.length} 个新标签页，保存的记录会继续保留。`, restore);
         else await restore();
       }),
-      button('删除', `删除分组 ${group.title}`, async () => {
+      iconButton('download', `导出分组 ${group.title} 为 Markdown`, async () => exportMd(group.id)),
+    );
+    const menu = element('details', 'group-menu');
+    const summary = icon(element('summary', 'icon-button'), 'more');
+    summary.title = `更多操作：${group.title}`;
+    summary.setAttribute('aria-label', `更多操作：${group.title}`);
+    const menuList = element('div', 'group-menu-list');
+    menuList.append(
+      button('重命名', `重命名分组 ${group.title}`, async () => {
+        menu.open = false;
+        renameId = group.id; $('rename-input').value = group.title; $('rename-dialog').showModal(); $('rename-input').select();
+      }),
+      button('删除分组', `删除分组 ${group.title}`, async () => {
+        menu.open = false;
         askDelete('删除整个分组？', `将删除“${group.title}”中的所有收藏，包含被筛选隐藏的页面。删除会在同步时传到其他设备。`, async () => {
           await api('delete-group', { groupId: group.id }); await refresh(); toast('已删除分组');
         });
       }, 'button button-quiet danger')
     );
-    header.append(heading, actions);
+    menu.append(summary, menuList);
+    actions.append(menu);
+    header.append(collapse, folder, heading, actions);
     const list = element('ul', 'tab-list');
+    list.id = listId;
+    list.hidden = collapsed;
     for (const tab of tabs) list.append(renderTab(tab, labels));
     card.append(header, list); fragment.append(card);
   }
@@ -301,11 +402,12 @@ $('import-submit').addEventListener('click', event => action(event.currentTarget
   $('import-dialog').close(); $('import-text').value = ''; await refresh(); toast(`已导入 ${result.imported} 条记录，并与现有收藏去重合并`);
 }));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !(changes.state || changes.syncStatus || changes.settings)) return;
+  if (area !== 'local' || !(changes.state || changes.syncStatus || changes.settings || changes.uiState)) return;
   if (!data) { void refresh().catch(error => toast(error.message, true)); return; }
   if (changes.state?.newValue) data.state = changes.state.newValue;
   if (changes.syncStatus?.newValue) data.syncStatus = changes.syncStatus.newValue;
   if (changes.settings?.newValue) data.settings = changes.settings.newValue;
+  if (changes.uiState?.newValue) uiState = normalizeUiState(changes.uiState.newValue);
   render();
 });
 window.addEventListener('hashchange', () => { if (location.hash === '#settings') openSettings(); });
