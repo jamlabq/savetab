@@ -1,6 +1,6 @@
 # OneTab `file://` Import Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 让 SaveTab 的 OneTab 文本导入接受 `file://` 地址，在没有显式标题时显示解码后的本地文件名，并继续使用现有的保存、去重、同步和导出流程。
 
@@ -16,7 +16,7 @@
 - Modify: `tests/model.test.js`
 - Test: `extension/lib/model.js`, `extension/lib/import.js`
 
-- [ ] **Step 1: Add the normalization and direct-capture boundary assertions**
+- [x] **Step 1: Add the normalization and direct-capture boundary assertions**
 
 Extend the existing URL normalization test so a file URL is accepted and canonicalized, while an ordinary capture still skips it unless the importer opts in:
 
@@ -30,7 +30,7 @@ test('file URLs normalize for stored data but ordinary browser capture still ski
 
 Update the protocol rejection list so it continues to reject `chrome://`, `javascript:`, and malformed values but no longer treats `file:///tmp/a` as invalid.
 
-- [ ] **Step 2: Add the OneTab `file://` title and validation tests**
+- [x] **Step 2: Add the OneTab `file://` title and validation tests**
 
 Add one focused test that covers the supported behavior and one focused test for unsupported protocols:
 
@@ -47,7 +47,11 @@ test('OneTab file URL import displays decoded filenames and preserves explicit t
   const notes = imported.tabs.find(tab => tab.url.endsWith('/%E6%B5%8B%E8%AF%95.md'));
   assert.equal(report.title, '报告 A.pdf');
   assert.equal(notes.title, '我的笔记');
-  assert.equal(report.saves.length, 2);
+  assert.equal(report.saves.length, 1);
+
+  const laterImport = importData('file:///C:/Docs/%E6%8A%A5%E5%91%8A%20A.pdf', { at: later, deviceName: '另一台设备' });
+  const merged = mergeStates(imported, laterImport);
+  assert.equal(merged.tabs.find(tab => tab.id === report.id).saves.length, 2);
 });
 
 test('OneTab import still rejects executable and unsupported protocols', () => {
@@ -75,7 +79,7 @@ test('file URL title extraction has deterministic fallbacks', () => {
 });
 ```
 
-- [ ] **Step 3: Run the focused tests and confirm the failure is caused by the missing feature**
+- [x] **Step 3: Run the focused tests and confirm the failure is caused by the missing feature**
 
 Run:
 
@@ -91,7 +95,7 @@ Expected: the new tests fail because `normalizeUrl()` rejects `file:`, the impor
 - Modify: `extension/lib/model.js:22-43, 273-279`
 - Modify: `extension/lib/import.js:1-22`
 
-- [ ] **Step 1: Allow `file:` in URL normalization without changing browser capture defaults**
+- [x] **Step 1: Allow `file:` in URL normalization without changing browser capture defaults**
 
 Change the protocol guard in `normalizeUrl()` to accept exactly `http:`, `https:`, and `file:`:
 
@@ -101,7 +105,7 @@ if (!['http:', 'https:', 'file:'].includes(url.protocol)) throw new Error('只�
 
 Keep the existing credential removal, hostname normalization, default-port removal, tracking-parameter filtering, and fragment preservation. This makes file records valid for `validateState()`, `mergeStates()`, and export while leaving other executable protocols rejected.
 
-- [ ] **Step 2: Add an explicit `allowFile` capture option**
+- [x] **Step 2: Add an explicit `allowFile` capture option**
 
 Keep the default capture filter HTTP(S)-only and opt into file URLs only when the importer passes `allowFile: true`:
 
@@ -119,7 +123,7 @@ function isCapturable(rawTab, options) {
 
 Do not change `extension/lib/browser.js`; its existing HTTP(S) filter remains an additional guard for live browser saves.
 
-- [ ] **Step 3: Add file-name extraction to the importer**
+- [x] **Step 3: Add file-name extraction to the importer**
 
 Add a private helper in `extension/lib/import.js` that receives the normalized URL and returns the display title:
 
@@ -152,7 +156,7 @@ tabs.push({ url, title });
 
 The JSON import branch remains unchanged and now accepts file records through the expanded `normalizeUrl()` validation.
 
-- [ ] **Step 4: Run the focused tests and confirm they pass**
+- [x] **Step 4: Run the focused tests and confirm they pass**
 
 Run:
 
@@ -168,15 +172,15 @@ Expected: all model and import tests pass, including the new file URL cases, whi
 - Modify: `README.md:67`
 - Modify: `CHANGELOG.md`
 
-- [ ] **Step 1: Document the supported OneTab import syntax**
+- [x] **Step 1: Document the supported OneTab import syntax**
 
 Update the import description to state that OneTab text accepts HTTP(S) and `file://`, that file names are inferred when no title is supplied, and that live browser capture remains HTTP(S)-only. Keep the wording consistent with the design spec and avoid promising local file transfer or restoration.
 
-- [ ] **Step 2: Add an unreleased changelog entry**
+- [x] **Step 2: Add an unreleased changelog entry**
 
 Add a top entry under the existing changelog heading describing support for importing `file://` records from OneTab and filename fallback for missing titles. Do not change the package version, create a tag, or create a GitHub Release.
 
-- [ ] **Step 3: Run all automated checks**
+- [x] **Step 3: Run all automated checks**
 
 Run:
 
@@ -188,7 +192,7 @@ npm run build
 
 Expected: all Node tests pass, the manifest/reference/CSP check exits successfully, and the build creates a valid ZIP with the current version. Inspect the build output and `git status` to ensure only intended source, documentation, and generated ignored artifacts changed.
 
-- [ ] **Step 4: Review the final diff and commit the implementation**
+- [x] **Step 4: Review the final diff and commit the implementation**
 
 Run:
 

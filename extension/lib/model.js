@@ -27,7 +27,7 @@ export function normalizeUrl(raw) {
   } catch {
     throw new Error('URL 无效');
   }
-  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('只支持 HTTP(S) 页面');
+  if (!['http:', 'https:', 'file:'].includes(url.protocol)) throw new Error('只支持 HTTP(S) 或 file:// 页面');
   url.username = '';
   url.password = '';
   url.hostname = url.hostname.toLowerCase();
@@ -272,7 +272,9 @@ function addGroup(state, options, at) {
 
 function isCapturable(rawTab, options) {
   if (!rawTab || typeof rawTab.url !== 'string') return false;
-  if (!/^https?:/i.test(rawTab.url)) return false;
+  const isHttp = /^https?:\/\//i.test(rawTab.url);
+  const isFile = options.allowFile === true && /^file:\/\//i.test(rawTab.url);
+  if (!isHttp && !isFile) return false;
   if (options.skipPinned && rawTab.pinned) return false;
   if (options.skipIncognito && rawTab.incognito) return false;
   return true;

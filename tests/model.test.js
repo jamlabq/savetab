@@ -14,7 +14,13 @@ test('URL normalization strips only known tracking and preserves business parame
   assert.equal(normalizeUrl('https://EXAMPLE.com:443/a?b=2&utm_source=x&a=1&FBCLID=t#chapter'), 'https://example.com/a?b=2&a=1#chapter');
   assert.notEqual(normalizeUrl('https://example.com/a?p=1'), normalizeUrl('https://example.com/a?p=2'));
   assert.notEqual(normalizeUrl('https://example.com/a#one'), normalizeUrl('https://example.com/a#two'));
-  for (const url of ['chrome://settings', 'javascript:alert(1)', 'file:///tmp/a', 'not a url']) assert.throws(() => normalizeUrl(url));
+  for (const url of ['chrome://settings', 'javascript:alert(1)', 'ftp://example.com/file', 'not a url']) assert.throws(() => normalizeUrl(url));
+});
+
+test('file URLs normalize for stored data but ordinary browser capture still skips them', () => {
+  const fileUrl = 'file:///C:/Docs/%E6%8A%A5%E5%91%8A.pdf';
+  assert.equal(normalizeUrl(fileUrl), fileUrl);
+  assert.equal(captureTabs(emptyState(), [{ url: fileUrl, title: '报告.pdf' }], { at: earlier }).saved, 0);
 });
 
 test('a repeated URL is one record with full save history and the new group', () => {
@@ -91,6 +97,45 @@ test('URL cleaning preserves business parameter encoding and bare URLs import co
   assert.equal(normalizeUrl('https://example.com/a?q=a%20b&token=a~b&utm_source=x'), 'https://example.com/a?q=a%20b&token=a~b');
   assert.equal(importData('https://example.com/').tabs.length,1);
   assert.throws(()=>importData('https://[broken | bad'));
+});
+
+test('OneTab file URL import displays decoded filenames and preserves explicit titles', () => {
+  const imported = importData([
+    'file:///C:/Docs/%E6%8A%A5%E5%91%8A%20A.pdf',
+    'file:///home/user/notes/%E6%B5%8B%E8%AF%95.md | 我的笔记',
+    'file:///C:/Docs/%E6%8A%A5%E5%91%8A%20A.pdf'
+  ].join('\n'), { at: earlier, deviceName: '导入设备' });
+
+  assert.equal(imported.tabs.length, 2);
+  const report = imported.tabs.find(tab => tab.url.endsWith('/%E6%8A%A5%E5%91%8A%20A.pdf'));
+  const notes = imported.tabs.find(tab => tab.url.endsWith('/%E6%B5%8B%E8%AF%95.md'));
+  assert.equal(report.title, '报告 A.pdf');
+  assert.equal(notes.title, '我的笔记');
+  assert.equal(report.saves.length, 1);
+
+  const laterImport = importData('file:///C:/Docs/%E6%8A%A5%E5%91%8A%20A.pdf', { at: later, deviceName: '另一台设备' });
+  const merged = mergeStates(imported, laterImport);
+  assert.equal(merged.tabs.find(tab => tab.id === report.id).saves.length, 2);
+});
+
+test('OneTab import still rejects executable and unsupported protocols', () => {
+  for (const line of [
+    'chrome://settings',
+    'javascript:alert(1)',
+    'data:text/plain,hello',
+    'ftp://example.com/file.txt'
+  ]) assert.throws(() => importData(line), /无法识别导入行/);
+});
+
+test('file URL title extraction has deterministic fallbacks', () => {
+  const imported = importData([
+    'file:///C:/Docs/Archive/',
+    'file:///C:/Docs/%ZZ.txt'
+  ].join('\n'), { at: earlier });
+  const archive = imported.tabs.find(tab => tab.url.endsWith('/Archive/'));
+  const malformed = imported.tabs.find(tab => tab.url.endsWith('/%ZZ.txt'));
+  assert.equal(archive.title, 'Archive');
+  assert.equal(malformed.title, malformed.url);
 });
 
 test('equal-time concurrent edits have an associative and commutative deterministic winner', () => {
