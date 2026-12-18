@@ -118,13 +118,20 @@ test('OneTab file URL import displays decoded filenames and preserves explicit t
   assert.equal(merged.tabs.find(tab => tab.id === report.id).saves.length, 2);
 });
 
-test('OneTab import still rejects executable and unsupported protocols', () => {
-  for (const line of [
+test('OneTab import skips unsupported protocols without affecting supported lines', () => {
+  const imported = importData([
     'chrome://settings',
     'javascript:alert(1)',
     'data:text/plain,hello',
-    'ftp://example.com/file.txt'
-  ]) assert.throws(() => importData(line), /无法识别导入行/);
+    'ftp://example.com/file.txt',
+    'read://https://example.com/article | 阅读器副本',
+    'https://example.com/kept | 保留的网页',
+    'file:///C:/Docs/%E6%8A%A5%E5%91%8A.pdf'
+  ].join('\n'), { at: earlier });
+
+  assert.equal(imported.tabs.length, 2);
+  assert.equal(imported.tabs.some(tab => tab.title === '保留的网页'), true);
+  assert.equal(imported.tabs.some(tab => tab.title === '报告.pdf'), true);
 });
 
 test('file URL title extraction has deterministic fallbacks', () => {

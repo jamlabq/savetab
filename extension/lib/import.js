@@ -1,5 +1,7 @@
 import { captureTabs, emptyState, normalizeUrl, validateState } from './model.js';
 
+const URI_SCHEME = /^[a-z][a-z\d+.-]*:/i;
+
 function importedTitle(url, explicitTitle, fallbackTitle = url) {
   const title = typeof explicitTitle === 'string' ? explicitTitle.trim() : '';
   if (title) return title;
@@ -23,7 +25,10 @@ export function importData(text, options = {}) {
     const line = rawLine.trim();
     if (!line) continue;
     const match = line.match(/^((?:https?|file):\/\/\S+?)(?:\s+\|\s*(.*))?$/i);
-    if (!match) throw new Error(`无法识别导入行：${line}`);
+    if (!match) {
+      if (URI_SCHEME.test(line)) continue;
+      throw new Error(`无法识别导入行：${line}`);
+    }
     const rawUrl = match[1];
     const url = normalizeUrl(rawUrl);
     const title = importedTitle(url, match[2], rawUrl);

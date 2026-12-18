@@ -242,7 +242,7 @@
       <div class="dialog-header"><h2 id="import-title">导入收藏</h2></div>
       <div class="dialog-body">
         <p id="import-description" class="dialog-description">支持 OneTab 文本与 SaveTab 的 JSON 备份。</p>
-        <div class="form-field"><label for="import-text">粘贴内容</label><textarea id="import-text" name="import-text" rows="7" spellcheck="false" placeholder="https://example.com | 页面标题&#10;https://example.org | 另一篇想读的文章" aria-describedby="import-format-help" autofocus></textarea><p id="import-format-help" class="field-help">OneTab 格式：网址 | 标题，每行一条；也可以粘贴 JSON。</p></div>
+        <div class="form-field"><label for="import-text">粘贴内容</label><textarea id="import-text" name="import-text" rows="7" spellcheck="false" placeholder="https://example.com | 页面标题&#10;https://example.org | 另一篇想读的文章" aria-describedby="import-format-help" autofocus></textarea><p id="import-format-help" class="field-help">OneTab 格式：网址 | 标题，每行一条；不支持的协议会自动跳过；也可以粘贴 JSON。</p></div>
         <div class="form-field file-field"><label for="import-file">或选择本地文件</label><input id="import-file" name="import-file" type="file" accept=".json,.txt" aria-describedby="import-note"></div>
         <div id="import-note" class="import-note"><svg class="icon" aria-hidden="true"><use href="icons/ui.svg#document"></use></svg><p>JSON 备份可还原保存日期；Markdown 用于导出给 AI 阅读，不作为备份导入。</p></div>
       </div>
