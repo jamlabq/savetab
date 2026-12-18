@@ -1,5 +1,8 @@
-SaveTab v0.1.4 修复了坚果云 WebDAV 首次同步返回 HTTP 409 导致无法写入的问题，支持 Chrome / Edge 桌面版（Manifest V3）。
+SaveTab v0.1.5 支持从 OneTab 文本导入 `file://` 本地文件地址，支持 Chrome / Edge 桌面版（Manifest V3）。
 
+- OneTab 文本导入支持 `file://` 本地文件地址。
+- 没有显式标题时，从 URL 路径提取并解码文件名；重复地址按规范化 URL 去重。
+- 文件地址会保留在 JSON / Markdown 和 WebDAV 同步数据中，但不会传输本地文件本身。
 - 坚果云首次同步会识别缺失目标目录并自动创建，无需手动建文件夹。
 - 兼容坚果云返回的未加引号 ETag，后续同步可以安全使用 `If-Match` 更新。
 - 设备名称只作为显示名，设备身份使用稳定 ID；改名后来源筛选仍指向同一台设备。
@@ -10,12 +13,12 @@ SaveTab v0.1.4 修复了坚果云 WebDAV 首次同步返回 HTTP 409 导致无�
 ### 更新
 
 1. 在管理页导出 JSON 备份。
-2. 下载 **savetab-chrome-v0.1.4.zip**，解压并覆盖原来加载扩展的文件夹。
+2. 下载 **savetab-chrome-v0.1.5.zip**，解压并覆盖原来加载扩展的文件夹。
 3. 在 `chrome://extensions` 或 `edge://extensions` 中找到 SaveTab，点击「重新加载」。各设备分别更新。
 
 ### 首次安装
 
-1. 下载 **savetab-chrome-v0.1.4.zip**，解压到准备长期保留的文件夹。
+1. 下载 **savetab-chrome-v0.1.5.zip**，解压到准备长期保留的文件夹。
 2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 3. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的文件夹。
 

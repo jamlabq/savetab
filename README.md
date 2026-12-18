@@ -8,7 +8,7 @@ SaveTab 是一个类似 OneTab 的 **Chrome / Edge 桌面扩展**：本地保存
 
 ## 安装
 
-1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.4.zip`，解压到一个长期保留的文件夹。
+1. 从 [Releases](https://github.com/jamlabq/savetab/releases/latest) 下载 `savetab-chrome-v0.1.5.zip`，解压到一个长期保留的文件夹。
 2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 3. 开启右上角「开发者模式」，点击「加载已解压的扩展程序」，选择**直接包含 `manifest.json` 的文件夹**。
 4. 将 SaveTab 固定到工具栏。
@@ -91,7 +91,7 @@ npm run test:e2e
 npm run build
 ```
 
-生成 `dist/savetab-chrome-v0.1.4.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
+生成 `dist/savetab-chrome-v0.1.5.zip`、`dist/SHA256SUMS.txt` 和可直接加载的 `dist/savetab/`。ZIP 根目录含 `manifest.json`，不含源码测试、npm 依赖或凭据。构建使用固定文件时间和排序，可重复生成相同 SHA-256。
 
 测试覆盖 URL 去重、跨设备合并、删除传播、保存后关闭、Markdown 转义、JSON / OneTab 导入和真实 HTTP WebDAV 请求。浏览器集成测试使用两个独立 Chromium 配置和本地 WebDAV 服务；测试副本预授权 localhost，避免依赖无头浏览器的原生权限对话框，正式包仍为可选权限。截图、导出文件和 Playwright trace 位于 `test-results/`。
 
