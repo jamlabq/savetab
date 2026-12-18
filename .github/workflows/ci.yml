@@ -22,6 +22,15 @@ jobs:
       - run: npm run test:e2e
         env:
           SAVETAB_EXTENSION_DIR: dist/savetab
+      - name: Upload installable archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: savetab-build-${{ github.sha }}
+          path: |
+            dist/savetab-chrome-v*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:

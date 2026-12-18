@@ -95,7 +95,7 @@ npm run build
 
 测试覆盖 URL 去重、跨设备合并、删除传播、保存后关闭、Markdown 转义、JSON / OneTab 导入和真实 HTTP WebDAV 请求。浏览器集成测试使用两个独立 Chromium 配置和本地 WebDAV 服务；测试副本预授权 localhost，避免依赖无头浏览器的原生权限对话框，正式包仍为可选权限。截图、导出文件和 Playwright trace 位于 `test-results/`。
 
-GitHub Actions 在 `main` / PR 上验证；推送与版本一致的 `v*` 标签后，重新测试、构建并发布附带 ZIP 和 SHA-256 的 Release。
+GitHub Actions 在 `main` / PR 上验证。每次 `main` 提交的 CI 成功后，会在对应的 Actions 运行页面上传名为 `savetab-build-<commit SHA>` 的 ZIP 和 SHA-256 构件，保留 30 天；推送与版本一致的 `v*` 标签后，重新测试、构建并发布长期保存的 Release。
 
 ## 范围
 
